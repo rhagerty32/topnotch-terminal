@@ -23,6 +23,7 @@
 		7E41C83EF462A85262BB1685 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 765C47B5996C96EBB9C578CC /* AppIcon.icns */; };
 		7FCA29019A4E53ABCDD4EFA1 /* TopNotchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9762146F9CDF78E88C588BA6 /* TopNotchApp.swift */; };
 		8025D4390F469F3E9461F3AA /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44F6A7BBB832FA35F290F40 /* Motion.swift */; };
+		91515AF0F9BA46EC5CFC77A7 /* PromptCopyMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */; };
 		92E7F8F8B0B4C4D785072366 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E752070E97AB9F53D0492B /* AppDelegate.swift */; };
 		A90C8AF7A2E5D5E81201E20B /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62CB38456B0672DFBCCCFB9F /* main.swift */; };
 		B49BEB956610F9BA6F7287D2 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1214C828ACD2392CDD13112D /* WorkspaceView.swift */; };
@@ -103,6 +104,7 @@
 		920D55117A4360852A3CF617 /* NotchGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchGeometry.swift; sourceTree = "<group>"; };
 		951D226F799634073556D183 /* OverlayToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayToolbar.swift; sourceTree = "<group>"; };
 		9762146F9CDF78E88C588BA6 /* TopNotchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopNotchApp.swift; sourceTree = "<group>"; };
+		9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptCopyMenu.swift; sourceTree = "<group>"; };
 		AB0D22D21001287D0DD3872E /* zshenv */ = {isa = PBXFileReference; path = zshenv; sourceTree = "<group>"; };
 		B5A63B5D61F16CF2D1EC6578 /* GlassIconButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassIconButton.swift; sourceTree = "<group>"; };
 		C5C92F397F779C05597B1211 /* kick */ = {isa = PBXFileReference; includeInIndex = 0; path = kick; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -283,6 +285,7 @@
 			children = (
 				111E179B203A5E0622074591 /* CocoaFieldKeys.swift */,
 				DA3A58FB2298FFC6F347F777 /* KeyboardSelection.swift */,
+				9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */,
 				8F9980E5970EB7141BBFF1A1 /* SessionStore.swift */,
 				054A0D97A74AB41E3B591CEF /* TerminalSession.swift */,
 			);
@@ -553,6 +556,7 @@
 				6F34C463E87C0EA4EFDAD453 /* NotchGeometry.swift in Sources */,
 				BEDE2B8CC43AB7D6689403A4 /* NotchPanelController.swift in Sources */,
 				E6BB7425813AEDA581C34176 /* OverlayToolbar.swift in Sources */,
+				91515AF0F9BA46EC5CFC77A7 /* PromptCopyMenu.swift in Sources */,
 				F91AE97C3BCEC472AD4D59E9 /* SessionStore.swift in Sources */,
 				54AFA3D29C015A86BF2C7864 /* SettingsView.swift in Sources */,
 				CDA0FFB1985E7E728129296F /* SummonHotkey.swift in Sources */,
@@ -703,7 +707,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -718,7 +722,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.topnotch.terminal;
 				PRODUCT_NAME = "TopNotch Terminal";
 				SDKROOT = macosx;
@@ -927,7 +931,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -942,7 +946,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.topnotch.terminal;
 				PRODUCT_NAME = "TopNotch Terminal";
 				SDKROOT = macosx;

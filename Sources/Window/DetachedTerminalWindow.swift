@@ -21,6 +21,7 @@ final class DetachedTerminalWindow: NSWindow {
         appearance = NSAppearance(named: .darkAqua)
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
+        animationBehavior = .none
         minSize = NSSize(width: 420, height: 240)
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.black.cgColor
@@ -41,6 +42,33 @@ final class DetachedTerminalWindow: NSWindow {
         workspace.frame = host.bounds
         workspace.autoresizingMask = [.width, .height]
         host.addSubview(workspace)
+    }
+
+    /// Keep the terminal at `size` and clip it, pinned to the top of the window.
+    /// Resizing the window during the flight then reveals or covers that view
+    /// instead of sending a WINCH on every frame.
+    func pinContent(to size: NSSize) {
+        pinContent(NSRect(
+            x: 0,
+            y: host.bounds.height - size.height,
+            width: size.width,
+            height: size.height
+        ))
+    }
+
+    func pinContent(_ rect: NSRect) {
+        host.clipsToBounds = true
+        guard let workspace = host.subviews.first else { return }
+        workspace.autoresizingMask = []
+        guard workspace.frame != rect else { return }
+        workspace.frame = rect
+    }
+
+    func releaseContentPin() {
+        guard let workspace = host.subviews.first else { return }
+        workspace.autoresizingMask = [.width, .height]
+        guard workspace.frame != host.bounds else { return }
+        workspace.frame = host.bounds
     }
 
     private func makeToolbar() -> NSToolbar {

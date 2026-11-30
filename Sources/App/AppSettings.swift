@@ -80,6 +80,61 @@ enum TerminalCursorKind: String, CaseIterable, Identifiable {
     }
 }
 
+/// A key plus Command, Shift, Option, or Control. Stored as `keyCode:modifierMask`.
+struct KeyChord: Equatable {
+    var keyCode: UInt16
+    var modifiers: NSEvent.ModifierFlags
+
+    static let copyLastOutputDefault = KeyChord(keyCode: 8, modifiers: [.command, .shift])
+
+    var storage: String {
+        let mask = modifiers.intersection([.command, .shift, .option, .control]).rawValue
+        return "\(keyCode):\(mask)"
+    }
+
+    init(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers.intersection([.command, .shift, .option, .control])
+    }
+
+    init?(storage: String) {
+        let parts = storage.split(separator: ":")
+        guard parts.count == 2, let code = UInt16(parts[0]), let raw = UInt(parts[1]) else { return nil }
+        self.init(keyCode: code, modifiers: NSEvent.ModifierFlags(rawValue: raw))
+        guard !modifiers.isEmpty else { return nil }
+    }
+
+    func matches(_ event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        return event.keyCode == keyCode && mods == modifiers
+    }
+
+    var label: String {
+        var text = ""
+        if modifiers.contains(.control) { text += "⌃" }
+        if modifiers.contains(.option) { text += "⌥" }
+        if modifiers.contains(.shift) { text += "⇧" }
+        if modifiers.contains(.command) { text += "⌘" }
+        text += Self.glyph(for: keyCode)
+        return text
+    }
+
+    private static func glyph(for keyCode: UInt16) -> String {
+        let names: [UInt16: String] = [
+            0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X", 8: "C", 9: "V",
+            11: "B", 12: "Q", 13: "W", 14: "E", 15: "R", 16: "Y", 17: "T",
+            31: "O", 32: "U", 34: "I", 35: "P", 37: "L", 38: "J", 40: "K",
+            45: "N", 46: "M",
+            18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
+            49: "Space", 36: "↩", 48: "⇥", 123: "←", 124: "→", 125: "↓", 126: "↑",
+            27: "-", 24: "=", 33: "[", 30: "]", 39: "'", 41: ";", 42: "\\", 43: ",", 44: "/", 47: ".", 50: "`",
+            122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
+            101: "F9", 109: "F10", 103: "F11", 111: "F12",
+        ]
+        return names[keyCode] ?? "Key \(keyCode)"
+    }
+}
+
 enum SummonHotkeyChoice: String, CaseIterable, Identifiable {
     case none
     case controlOptionT
@@ -214,6 +269,7 @@ final class AppSettings: ObservableObject {
         static let openAppBehavior = "openAppBehavior"
         static let confirmQuitWhileBusy = "confirmQuitWhileBusy"
         static let summonHotkey = "summonHotkey"
+        static let copyLastOutput = "copyLastOutputChord"
         static let hasOpenedSettings = "hasOpenedSettings"
         static let promptColorEnabled = "promptColorEnabled"
         static let promptColorHex = "promptColorHex"
@@ -302,6 +358,13 @@ final class AppSettings: ObservableObject {
 
     @Published var summonHotkey: SummonHotkeyChoice {
         didSet { store(summonHotkey.rawValue, key: Key.summonHotkey, old: oldValue.rawValue) }
+    }
+
+    /// Nil turns the shortcut off. Default is ⌘⇧C.
+    @Published var copyLastOutputChord: KeyChord? {
+        didSet {
+            store(copyLastOutputChord?.storage ?? "none", key: Key.copyLastOutput, old: oldValue?.storage ?? "none")
+        }
     }
 
     @Published var hasOpenedSettings: Bool {
@@ -448,6 +511,11 @@ final class AppSettings: ObservableObject {
         openAppBehavior = OpenAppBehavior(rawValue: UserDefaults.standard.string(forKey: Key.openAppBehavior) ?? "") ?? .settings
         confirmQuitWhileBusy = Self.storedBool(Key.confirmQuitWhileBusy, default: true)
         summonHotkey = SummonHotkeyChoice(rawValue: UserDefaults.standard.string(forKey: Key.summonHotkey) ?? "") ?? .none
+        if let stored = UserDefaults.standard.string(forKey: Key.copyLastOutput) {
+            copyLastOutputChord = stored == "none" ? nil : (KeyChord(storage: stored) ?? .copyLastOutputDefault)
+        } else {
+            copyLastOutputChord = .copyLastOutputDefault
+        }
         hasOpenedSettings = UserDefaults.standard.bool(forKey: Key.hasOpenedSettings)
         promptColorEnabled = Self.storedBool(Key.promptColorEnabled, default: false)
         promptColorHex = Self.normalizedPromptHex(UserDefaults.standard.string(forKey: Key.promptColorHex) ?? "")

@@ -13,6 +13,14 @@ final class TrackingTerminalView: LocalProcessTerminalView {
         }
         super.send(source: source, data: data)
     }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let pair = PromptHistory.pair(in: getTerminal(), at: event, view: self) else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        PromptCopyMenu.present(pair, from: event, colors: (nativeBackgroundColor, nativeForegroundColor))
+    }
 }
 
 enum CommandLineReader {
@@ -37,8 +45,25 @@ enum CommandLineReader {
     /// Screen column of the first typed cell — after ` / %` or the last prompt marker.
     static func promptEndColumn(row: Int, terminal: Terminal) -> Int? {
         let cells = lineCharacters(row: row, terminal: terminal)
-        let line = String(cells)
+        return promptEnd(in: String(cells), cells: cells)
+    }
 
+    /// Nil when `line` is not a prompt. Empty when the prompt is waiting for a command.
+    static func command(onPromptLine line: String) -> String? {
+        let cells = Array(line)
+        if let col = promptEnd(in: line, cells: cells) {
+            let start = line.index(line.startIndex, offsetBy: min(col, cells.count))
+            return String(line[start...]).trimmingCharacters(in: .whitespaces)
+        }
+        // A prompt with nothing typed loses the space after `%` once the row is trimmed.
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let endings = ["%", "$", "#", ">", "❯", "➜"]
+        guard endings.contains(where: { trimmed.hasSuffix($0) }) else { return nil }
+        guard trimmed.contains("@") || trimmed.contains("~") || trimmed.contains("/") else { return nil }
+        return ""
+    }
+
+    private static func promptEnd(in line: String, cells: [Character]) -> Int? {
         for needle in pathPromptNeedles {
             if let range = line.range(of: needle) {
                 return skipSpaces(line.distance(from: line.startIndex, to: range.upperBound), in: cells)
@@ -54,7 +79,6 @@ enum CommandLineReader {
         if let best {
             return skipSpaces(best, in: cells)
         }
-
         return nil
     }
 

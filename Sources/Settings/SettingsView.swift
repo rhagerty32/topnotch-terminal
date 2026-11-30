@@ -306,12 +306,23 @@ private struct ShortcutsPane: View {
         VStack(alignment: .leading, spacing: 14) {
             PaneHeader(
                 title: "Shortcuts",
-                detail: "Summon works from any app. The chords below stay fixed."
+                detail: "Summon works from any app. Copy last output is the one you can change. The rest stay fixed."
             )
             Picker("Summon", selection: $settings.summonHotkey) {
                 ForEach(SummonHotkeyChoice.allCases) { choice in
                     Text(choice.title).tag(choice)
                 }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Copy last output")
+                    Text("What the last command printed in the selected tab. Click, then press a new shortcut. Delete clears it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                CopyOutputShortcutControl(chord: $settings.copyLastOutputChord)
             }
             VStack(alignment: .leading, spacing: 6) {
                 ShortcutRow(chord: "⌘T", action: "New tab")
@@ -323,6 +334,110 @@ private struct ShortcutsPane: View {
             }
             .font(.callout)
         }
+    }
+}
+
+private struct CopyOutputShortcutControl: NSViewRepresentable {
+    @Binding var chord: KeyChord?
+
+    func makeNSView(context: Context) -> CopyOutputShortcutButton {
+        let button = CopyOutputShortcutButton()
+        button.chord = chord
+        button.onChange = { chord = $0 }
+        return button
+    }
+
+    func updateNSView(_ button: CopyOutputShortcutButton, context: Context) {
+        button.onChange = { newValue in
+            if chord != newValue { chord = newValue }
+        }
+        if !button.isRecording {
+            button.chord = chord
+        }
+    }
+
+    static func dismantleNSView(_ button: CopyOutputShortcutButton, coordinator: ()) {
+        button.stopRecording()
+    }
+}
+
+@MainActor
+private final class CopyOutputShortcutButton: NSButton {
+    var chord: KeyChord? {
+        didSet { refreshTitle() }
+    }
+
+    var onChange: ((KeyChord?) -> Void)?
+    private(set) var isRecording = false
+    private var monitor: Any?
+
+    private static let modifierKeyCodes: Set<UInt16> = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        bezelStyle = .rounded
+        setButtonType(.momentaryPushIn)
+        font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        target = self
+        action = #selector(beginRecording)
+        refreshTitle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 132, height: 24)
+    }
+
+    @objc private func beginRecording() {
+        guard !isRecording else { return }
+        isRecording = true
+        title = "Press shortcut"
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let keyCode = event.keyCode
+            let modifiers = event.modifierFlags
+            let handled = MainActor.assumeIsolated {
+                self?.capture(keyCode: keyCode, modifiers: modifiers) ?? false
+            }
+            return handled ? nil : event
+        }
+    }
+
+    func stopRecording() {
+        isRecording = false
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+        refreshTitle()
+    }
+
+    private func capture(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard isRecording else { return false }
+        if keyCode == 53 {
+            stopRecording()
+            return true
+        }
+        if keyCode == 51 || keyCode == 117 {
+            chord = nil
+            onChange?(nil)
+            stopRecording()
+            return true
+        }
+        if Self.modifierKeyCodes.contains(keyCode) { return true }
+        let mods = modifiers.intersection([.command, .option, .control])
+        guard !mods.isEmpty else { return true }
+        let next = KeyChord(keyCode: keyCode, modifiers: modifiers)
+        chord = next
+        onChange?(next)
+        stopRecording()
+        return true
+    }
+
+    private func refreshTitle() {
+        guard !isRecording else { return }
+        title = chord?.label ?? "None"
     }
 }
 

@@ -121,7 +121,7 @@ xattr -dr com.apple.quarantine "/Applications/TopNotch Terminal.app"
 | Action | How |
 | --- | --- |
 | Open | Hover the notch. It opens after 120 ms and the terminal has the keyboard straight away |
-| Hide | Move away (closes after 400 ms), or press Esc when nothing is running |
+| Hide | Move away (closes after 400 ms), switch to another app, or press Esc when nothing is running |
 | Pin / unpin | Pin button in the toolbar, or **Pin / Unpin** in the menu bar icon’s menu |
 | Pop out to a window | Window button in the toolbar, **Pop Out** in the menu, or type `kick` |
 | Back to the notch | **Move to Notch** in the window toolbar, close the window, or type `kickback` |
@@ -133,7 +133,7 @@ xattr -dr com.apple.quarantine "/Applications/TopNotch Terminal.app"
 | Settings | Opens when you open the app (by default). Also ⌘, , the gear, or the menu |
 | Quit | **Quit TopNotch Terminal** in the menu. Asks first if something is still running (on by default) |
 
-Editing works like a Mac text field, not raw terminal chords. Shift-arrows grow a selection, ⌘A selects the command line, and ⌘C, ⌘X and ⌘V copy, cut and paste. ⌘←/⌘→ and ⌥←/⌥→ jump and delete by line or word.
+Editing works like a Mac text field, not raw terminal chords. Shift-arrows grow a selection, ⌘A selects the command line, and ⌘C, ⌘X and ⌘V copy, cut and paste. ⌘←/⌘→ and ⌥←/⌥→ jump and delete by line or word. Right-click a command to copy it or what it printed. ⌘⇧C copies the last command’s output.
 
 ## Settings
 
@@ -143,7 +143,7 @@ Editing works like a Mac text field, not raw terminal chords. Shift-arrows grow 
 | Appearance | Theme (Ink, Slate, Paper), font (SF Mono, Menlo, Monaco or an installed font), size (9–18 pt, default 13), cursor (block, bar, underline), blink, optional zsh prompt color |
 | Notch | Height (420 / 540 / 640 pt), remember a dragged height, open on hover (on by default; off means click the notch), hover open (0–400 ms) and close (50–800 ms) delays, show the running command on the island |
 | Shell | Shell path (blank uses `$SHELL`), startup directory (blank uses your home folder) |
-| Shortcuts | An optional global summon shortcut: ⌃⌥T, ⌥Space or ⌘⇧Space (none by default). The other chords are fixed |
+| Shortcuts | An optional global summon shortcut: ⌃⌥T, ⌥Space or ⌘⇧Space (none by default). ⌘⇧C copies the last command’s output and can be changed. The other chords are fixed |
 
 Animations follow **Reduce Motion** in System Settings.
 

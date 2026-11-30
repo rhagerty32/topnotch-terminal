@@ -24,6 +24,15 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     private var dragOriginHeight: CGFloat?
     private var paintedWash = TerminalPalette.notch
     private var colorMorph: Timer?
+    private var parkedWindowFrame: NSRect?
+    private var pendingWindowFrame: NSRect?
+    private var preservedContentSize: NSSize?
+    private var flightID = 0
+    private let flight = FrameSpring()
+    private var kickbackClock: Timer?
+    /// Kickback switches the app back to an accessory, which looks like
+    /// another app taking focus. Ignore that long enough for the card to land.
+    private var outsideCollapseSuppressedUntil: CFTimeInterval = 0
 
     init(store: SessionStore) {
         self.store = store
@@ -186,6 +195,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     /// The notch card stays on screen across apps. Leaving Top Notch should
     /// fold it. A kicked-out window is a normal window and stays put.
     private func collapseForOtherApp() {
+        guard CACurrentMediaTime() >= outsideCollapseSuppressedUntil else { return }
         switch mode {
         case .expanded, .pinned:
             hoverInside = false
@@ -217,13 +227,146 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
 
     func kickOut() {
         guard mode != .windowed else { return }
+        guard mode == .expanded || mode == .pinned, let window = ensureWindow() else {
+            apply(mode: .windowed, reason: "kick")
+            return
+        }
+        let destination = usableWindowFrame(parkedWindowFrame, for: window)
+        parkedWindowFrame = destination
+        let start = window.frameRect(forContentRect: notch.liveCardScreenFrame())
+        // Keep the session's current size through the flight. Resizing it now,
+        // while `kick` is still exiting, makes zsh print a stray "%" row.
+        let kept = workspace.bounds.size
+        pendingWindowFrame = start
+        preservedContentSize = kept
         apply(mode: .windowed, reason: "kick")
+        preservedContentSize = nil
+        let id = beginFlight()
+        flight.animate(
+            from: start,
+            to: destination,
+            velocity: CGVector(dx: 0, dy: -280)
+        ) { [weak window] frame in
+            guard let window else { return }
+            Self.place(window, frame: frame, contentSize: kept)
+        } completion: { [weak self, weak window] in
+            guard let self, self.flightID == id else { return }
+            window?.releaseContentPin()
+        }
     }
 
     func kickBack() {
-        guard mode == .windowed else { return }
+        guard mode == .windowed, let window = windowController else { return }
+        if !flight.isRunning {
+            parkedWindowFrame = window.frame
+        }
         hoverInside = false
-        apply(mode: .expanded, reason: "kickback")
+        outsideCollapseSuppressedUntil = CACurrentMediaTime() + 0.7
+
+        // The card takes the window's place, then rides up into the notch.
+        // Swapping only after the window arrives is the snap at the menu bar.
+        let endPanel = expandedFrame()
+        let windowFrame = window.frame
+        let content = window.contentRect(forFrameRect: windowFrame)
+        let startPanel = panelFrame(covering: windowFrame)
+        let workspaceInCard = NSRect(
+            x: content.minX - windowFrame.minX,
+            y: content.minY - windowFrame.minY,
+            width: content.width,
+            height: content.height
+        )
+        // One clock drives the card and a still of the terminal. The live grid
+        // stays at the window's size until the still has landed, then fades in.
+        let id = beginFlight()
+        window.displayIfNeeded()
+        let still = workspace.snapshotImage()
+        let grid = store.selected?.hostView.frame.size ?? content.size
+        workspace.pinTerminalGrid(to: grid)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        notch.chrome.beginWindowMorph(workspaceInCard: workspaceInCard, cardSize: windowFrame.size, image: still)
+        notch.resizeExpanded(to: startPanel, commitWorkspace: false, display: false)
+        reparentToNotch(orderOutWindow: false)
+        notch.orderFront()
+        window.orderOut(nil)
+        CATransaction.commit()
+
+        mode = .expanded
+        NSApp.setActivationPolicy(.accessory)
+        store.setBusyMonitoring(false)
+        notch.setChromeInteractive(true, becomeKey: false)
+        setPresenceWatch(false)
+        refreshToolbarOnly()
+        focusLandedTerminal()
+
+        guard !AppSettings.shared.reduceMotion else {
+            finishKickback(to: endPanel, id: id)
+            return
+        }
+        let began = CACurrentMediaTime()
+        let clock = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] timer in
+            let stop = MainActor.assumeIsolated {
+                self?.stepKickback(began: began, from: startPanel, to: endPanel, id: id) ?? true
+            }
+            if stop { timer.invalidate() }
+        }
+        RunLoop.main.add(clock, forMode: .common)
+        kickbackClock = clock
+    }
+
+    /// Ease-out on one value, so the card edges and the terminal picture stay in step.
+    /// Returns true when the clock should stop.
+    private func stepKickback(began: CFTimeInterval, from start: NSRect, to end: NSRect, id: Int) -> Bool {
+        guard flightID == id, mode == .expanded else {
+            kickbackClock = nil
+            if notch.chrome.isWindowMorphing {
+                workspace.pinTerminalGrid(to: nil)
+                notch.chrome.endWindowMorph()
+            }
+            return true
+        }
+        let raw = min(1, max(0, (CACurrentMediaTime() - began) / 0.4))
+        let t = 1 - pow(1 - raw, 3)
+        let frame = Self.lerp(start, end, t)
+        let cardSize = NotchChromeView.cardSize(forPanel: frame)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        notch.resizeExpanded(to: frame, commitWorkspace: false, display: false)
+        notch.chrome.setWindowMorph(t, cardSize: cardSize)
+        CATransaction.commit()
+        notch.panel.displayIfNeeded()
+        guard raw >= 1 else { return false }
+        kickbackClock = nil
+        finishKickback(to: end, id: id)
+        return true
+    }
+
+    private func finishKickback(to endPanel: NSRect, id: Int) {
+        guard flightID == id, mode == .expanded else { return }
+        // Land the live grid under the still, then let the still fade off.
+        workspace.pinTerminalGrid(to: nil)
+        notch.chrome.endWindowMorph()
+        notch.resizeExpanded(to: endPanel, commitWorkspace: true, display: true)
+        focusLandedTerminal()
+    }
+
+    private static func lerp(_ a: NSRect, _ b: NSRect, _ t: CGFloat) -> NSRect {
+        NSRect(
+            x: a.minX + (b.minX - a.minX) * t,
+            y: a.minY + (b.minY - a.minY) * t,
+            width: a.width + (b.width - a.width) * t,
+            height: a.height + (b.height - a.height) * t
+        )
+    }
+
+    private func focusLandedTerminal() {
+        NSApp.activate(ignoringOtherApps: true)
+        notch.panel.allowKey = true
+        notch.panel.makeKey()
+        notch.orderFront()
+        if let view = store.selected?.hostView {
+            notch.panel.makeFirstResponder(view)
+        }
     }
 
     func handleIPC(_ command: IPCCommand) {
@@ -242,6 +385,9 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             NSEvent.removeMonitor(outsideMonitor)
         }
         setPresenceWatch(false)
+        flight.cancel()
+        kickbackClock?.invalidate()
+        kickbackClock = nil
         store.terminateAll()
         windowController?.orderOut(nil)
         notch.orderOut()
@@ -262,7 +408,15 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             windowController?.orderOut(nil)
         case .expanded, .pinned:
             if previous == .windowed {
-                reparentToNotch()
+                // Build the card offscreen at its final size, move the session
+                // across without a resize, then swap the two windows in one frame.
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                notch.resizeExpanded(to: expandedFrame(), commitWorkspace: true, display: false)
+                reparentToNotch(orderOutWindow: false)
+                notch.orderFront()
+                windowController?.orderOut(nil)
+                CATransaction.commit()
             }
             NSApp.setActivationPolicy(.accessory)
             notch.orderFront()
@@ -287,7 +441,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         let title = store.selected.map(pathTitle) ?? "TopNotch Terminal"
 
         let changed = previous != nil && previous != mode
-        let opening = changed && (previous == .collapsed || previous == .windowed)
+        let opening = changed && previous == .collapsed
             && (mode == .expanded || mode == .pinned)
         let closing = changed && (previous == .expanded || previous == .pinned)
             && mode == .collapsed
@@ -445,30 +599,91 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         }
     }
 
-    private func reparentToWindow() {
-        if windowController == nil {
-            let window = DetachedTerminalWindow()
-            window.delegate = self
-            window.onMoveToNotch = { [weak self] in self?.kickBack() }
-            window.onOpenSettings = { SettingsWindow.show() }
-            windowController = window
-        }
-        workspace.removeFromSuperview()
-        windowController?.embed(workspace)
-        windowController?.setFrame(
-            NSRect(x: 0, y: 0, width: 760, height: 480),
-            display: true
-        )
-        windowController?.center()
-        windowController?.makeKeyAndOrderFront(nil)
+    private func ensureWindow() -> DetachedTerminalWindow? {
+        if let windowController { return windowController }
+        let window = DetachedTerminalWindow()
+        window.delegate = self
+        window.onMoveToNotch = { [weak self] in self?.kickBack() }
+        window.onOpenSettings = { SettingsWindow.show() }
+        windowController = window
+        return window
     }
 
-    private func reparentToNotch() {
+    private func reparentToWindow() {
+        guard let window = ensureWindow() else { return }
+        workspace.removeFromSuperview()
+        window.embed(workspace)
+        if let pendingWindowFrame {
+            window.setFrame(pendingWindowFrame, display: false)
+            self.pendingWindowFrame = nil
+        } else {
+            window.setFrame(usableWindowFrame(parkedWindowFrame, for: window), display: false)
+        }
+        if let preservedContentSize {
+            window.pinContent(to: preservedContentSize)
+        }
+        window.displayIfNeeded()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func beginFlight() -> Int {
+        flightID += 1
+        flight.cancel()
+        if kickbackClock != nil {
+            kickbackClock?.invalidate()
+            kickbackClock = nil
+            workspace.pinTerminalGrid(to: nil)
+            notch.chrome.endWindowMorph()
+        }
+        return flightID
+    }
+
+    private func defaultWindowFrame(for window: NSWindow) -> NSRect {
+        let size = NSSize(width: 760, height: 480)
+        let visible = (window.screen ?? geometry.screen).visibleFrame
+        return NSRect(
+            x: (visible.midX - size.width / 2).rounded(),
+            y: (visible.midY - size.height / 2).rounded(),
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    private func usableWindowFrame(_ frame: NSRect?, for window: NSWindow) -> NSRect {
+        guard let frame else { return defaultWindowFrame(for: window) }
+        let onScreen = NSScreen.screens.contains { $0.visibleFrame.intersects(frame.insetBy(dx: 40, dy: 40)) }
+        return onScreen ? frame : defaultWindowFrame(for: window)
+    }
+
+    /// Panel frame whose card covers `card` on screen.
+    private func panelFrame(covering card: NSRect) -> NSRect {
+        NSRect(
+            x: card.minX - ChromeMetrics.shadowLeft,
+            y: card.minY - ChromeMetrics.shadowBottom,
+            width: card.width + ChromeMetrics.shadowLeft + ChromeMetrics.shadowRight,
+            height: card.height + ChromeMetrics.shadowBottom
+        )
+    }
+
+    /// Move the window, then pin the terminal, and only then draw. Drawing
+    /// inside `setFrame` paints the session at the stale origin for a frame.
+    private static func place(_ window: DetachedTerminalWindow, frame: NSRect, contentSize: NSSize) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        window.setFrame(frame, display: false)
+        window.pinContent(to: contentSize)
+        CATransaction.commit()
+        window.displayIfNeeded()
+    }
+
+    private func reparentToNotch(orderOutWindow: Bool = true) {
         workspace.removeFromSuperview()
         notch.chrome.workspaceHolder.addSubview(workspace)
         workspace.frame = notch.chrome.workspaceHolder.bounds
         workspace.autoresizingMask = [.width, .height]
-        windowController?.orderOut(nil)
+        if orderOutWindow {
+            windowController?.orderOut(nil)
+        }
     }
 
     private func focusWindowedIfNeeded() {
@@ -487,6 +702,10 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         let keyCode = event.keyCode
         let mods = flags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function])
+        if !keyWindowIsEditingText(), AppSettings.shared.copyLastOutputChord?.matches(event) == true {
+            copyLastCommandOutput()
+            return true
+        }
         if keyCode == 53, mods.isEmpty {
             switch mode {
             case .expanded, .pinned:
@@ -525,6 +744,21 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             return true
         }
         return sendCocoaFieldKeys(flags: flags, keyCode: keyCode)
+    }
+
+    private func keyWindowIsEditingText() -> Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        if let textView = responder as? NSTextView, textView.isFieldEditor { return true }
+        return responder is NSTextField
+    }
+
+    /// Copies the selected tab's last command output. Leaves the clipboard alone when there is none.
+    private func copyLastCommandOutput() {
+        guard let session = store.selected else { return }
+        guard let output = PromptHistory.lastCommandOutput(in: session.hostView.getTerminal()) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(output, forType: .string)
+        workspace.showCopied()
     }
 
     private func isTerminalFocused(_ view: NSView) -> Bool {
