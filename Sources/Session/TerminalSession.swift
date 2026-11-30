@@ -5,6 +5,31 @@ import SwiftTerm
 final class TrackingTerminalView: LocalProcessTerminalView {
     var onSubmitCommand: ((String) -> Void)?
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        hideScroller()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        hideScroller()
+    }
+
+    override func layout() {
+        hideScroller()
+        super.layout()
+    }
+
+    /// SwiftTerm keeps an NSScroller on the trailing edge. Hiding it also drops the reserved column.
+    private func hideScroller() {
+        for case let scroller as NSScroller in subviews {
+            scroller.isHidden = true
+            for constraint in scroller.constraints where constraint.firstAttribute == .width {
+                constraint.constant = 0
+            }
+        }
+    }
+
     override func send(source: TerminalView, data: ArraySlice<UInt8>) {
         if data.contains(where: { $0 == 0x0d || $0 == 0x0a }) {
             if let command = CommandLineReader.command(from: getTerminal()) {
