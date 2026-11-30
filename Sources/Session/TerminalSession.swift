@@ -103,6 +103,7 @@ enum CommandLineReader {
     }
 }
 
+@MainActor
 final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDelegate {
     let id = UUID()
     let hostView: TrackingTerminalView
@@ -328,20 +329,26 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
         }
     }
 
-    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    nonisolated func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
 
-    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
-        self.title = title.isEmpty ? self.title : title
-        NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
+    nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        MainActor.assumeIsolated {
+            self.title = title.isEmpty ? self.title : title
+            NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
+        }
     }
 
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
-        cwd = directory
-        NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
+    nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        MainActor.assumeIsolated {
+            self.cwd = directory
+            NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
+        }
     }
 
-    func processTerminated(source: TerminalView, exitCode: Int32?) {
-        NotificationCenter.default.post(name: .topNotchSessionDidDie, object: self)
+    nonisolated func processTerminated(source: TerminalView, exitCode: Int32?) {
+        MainActor.assumeIsolated {
+            NotificationCenter.default.post(name: .topNotchSessionDidDie, object: self)
+        }
     }
 }
 

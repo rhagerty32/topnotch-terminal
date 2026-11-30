@@ -13,6 +13,7 @@ struct PromptPair {
 }
 
 enum PromptHistory {
+    @MainActor
     static func pair(in terminal: Terminal, at event: NSEvent, view: NSView) -> PromptPair? {
         let lines = screenLines(in: terminal)
         let blocks = blocks(from: lines)
@@ -28,6 +29,7 @@ enum PromptHistory {
 
     /// Output of the last command that has already run. The prompt being typed is skipped.
     /// Nil when the scrollback has no finished command.
+    @MainActor
     static func lastCommandOutput(in terminal: Terminal) -> String? {
         var spans = blocks(from: screenLines(in: terminal))
         guard !spans.isEmpty else { return nil }
@@ -102,6 +104,7 @@ enum PromptHistory {
         return spans
     }
 
+    @MainActor
     private static func absoluteRow(for event: NSEvent, in view: NSView, terminal: Terminal) -> Int {
         let point = view.convert(event.locationInWindow, from: nil)
         let scale = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2

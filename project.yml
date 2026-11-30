@@ -44,8 +44,8 @@ targets:
       base:
         PRODUCT_NAME: TopNotch Terminal
         PRODUCT_BUNDLE_IDENTIFIER: com.topnotch.terminal
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.2.1"
+        CURRENT_PROJECT_VERSION: "4"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Resources/Info.plist
         INFOPLIST_KEY_LSUIElement: YES

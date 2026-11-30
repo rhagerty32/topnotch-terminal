@@ -883,11 +883,14 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
 
     private func resizeCard(deltaDown: CGFloat, ended: Bool) {
         guard mode == .expanded || mode == .pinned else { return }
-        let origin = dragOriginHeight ?? AppSettings.shared.cardHeight
+        let origin = dragOriginHeight ?? CGFloat(AppSettings.shared.cardHeight)
         if dragOriginHeight == nil {
             dragOriginHeight = origin
         }
-        let next = min(max(origin + deltaDown, AppSettings.minCardHeight), AppSettings.maxCardHeight)
+        let next = min(
+            max(origin + deltaDown, CGFloat(AppSettings.minCardHeight)),
+            CGFloat(AppSettings.maxCardHeight)
+        )
         liveCardHeight = next
         notch.resizeExpanded(to: expandedFrame(), commitWorkspace: false)
         guard ended else { return }
