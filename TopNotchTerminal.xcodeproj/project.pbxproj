@@ -13,6 +13,7 @@
 		16AB6EDA03F0FECB5EAD7F6F /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 054A0D97A74AB41E3B591CEF /* TerminalSession.swift */; };
 		1F6A39E35034270E0B8EAE08 /* CommandServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF994ACA76D8D3B744F67FF8 /* CommandServer.swift */; };
 		2D16DD192D443A4FD1632521 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 17F9323B1028FF4473748EB0 /* Assets.xcassets */; };
+		4A6FFC76E1BA149D06777435 /* TapColorDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */; };
 		4FA6709E7F3751BC3445780A /* kick in Resources */ = {isa = PBXBuildFile; fileRef = C5C92F397F779C05597B1211 /* kick */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		54AFA3D29C015A86BF2C7864 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B77D1554409ADBA133ED19 /* SettingsView.swift */; };
 		54CB9724CDE1174F753E29E1 /* tnt-shell in Resources */ = {isa = PBXBuildFile; fileRef = 7D9C2197CB40CE744AE5CC6D /* tnt-shell */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -97,6 +98,7 @@
 		789E0AB323279E44F99EBEB0 /* IPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPC.swift; sourceTree = "<group>"; };
 		7D9C2197CB40CE744AE5CC6D /* tnt-shell */ = {isa = PBXFileReference; includeInIndex = 0; path = "tnt-shell"; sourceTree = BUILT_PRODUCTS_DIR; };
 		830D44C965ECDF7D38F9F60F /* DetachedTerminalWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetachedTerminalWindow.swift; sourceTree = "<group>"; };
+		88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapColorDial.swift; sourceTree = "<group>"; };
 		8F9980E5970EB7141BBFF1A1 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		920D55117A4360852A3CF617 /* NotchGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchGeometry.swift; sourceTree = "<group>"; };
 		951D226F799634073556D183 /* OverlayToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayToolbar.swift; sourceTree = "<group>"; };
@@ -166,6 +168,7 @@
 			isa = PBXGroup;
 			children = (
 				D4B77D1554409ADBA133ED19 /* SettingsView.swift */,
+				88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -555,6 +558,7 @@
 				CDA0FFB1985E7E728129296F /* SummonHotkey.swift in Sources */,
 				F0FAE258D66351E2C3F1C8B1 /* SurfaceRouter.swift in Sources */,
 				707CDFD7A675B2B0B6AACE1C /* TabRailView.swift in Sources */,
+				4A6FFC76E1BA149D06777435 /* TapColorDial.swift in Sources */,
 				16AB6EDA03F0FECB5EAD7F6F /* TerminalSession.swift in Sources */,
 				7FCA29019A4E53ABCDD4EFA1 /* TopNotchApp.swift in Sources */,
 				B49BEB956610F9BA6F7287D2 /* WorkspaceView.swift in Sources */,

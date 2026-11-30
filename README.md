@@ -140,8 +140,8 @@ Editing works like a Mac text field, not raw terminal chords. Shift-arrows grow 
 | Section | What you can change |
 | --- | --- |
 | General | What opening the app does (Show Settings by default), open at login, confirm quit while a command runs |
-| Appearance | Theme (Ink, Slate, Paper), font (SF Mono, Menlo, Monaco or an installed font), size (9–18 pt, default 13), cursor (block, bar, underline), blink |
-| Notch | Height (420 / 540 / 640 pt), remember a dragged height, hover open (0–400 ms) and close (50–800 ms) delays, show the running command on the island |
+| Appearance | Theme (Ink, Slate, Paper), font (SF Mono, Menlo, Monaco or an installed font), size (9–18 pt, default 13), cursor (block, bar, underline), blink, optional zsh prompt color |
+| Notch | Height (420 / 540 / 640 pt), remember a dragged height, open on hover (on by default; off means click the notch), hover open (0–400 ms) and close (50–800 ms) delays, show the running command on the island |
 | Shell | Shell path (blank uses `$SHELL`), startup directory (blank uses your home folder) |
 | Shortcuts | An optional global summon shortcut: ⌃⌥T, ⌥Space or ⌘⇧Space (none by default). The other chords are fixed |
 

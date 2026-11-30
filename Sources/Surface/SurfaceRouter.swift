@@ -17,6 +17,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     private var windowController: DetachedTerminalWindow?
     private var geometry = NotchGeometry.resolve()
     private var keyMonitor: Any?
+    private var outsideMonitor: Any?
     private var presenceTimer: Timer?
     private var hoverInside = false
     private var liveCardHeight: CGFloat?
@@ -49,7 +50,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         }
         notch.onHoverEnter = { [weak self] in self?.hoverEntered() }
         notch.onHoverExit = { [weak self] in self?.hoverExited() }
-        notch.onBusyClick = { [weak self] in self?.focusWindowedIfNeeded() }
+        notch.onNotchClick = { [weak self] in self?.notchClicked() }
         notch.onUserInteract = { [weak self] in
             self?.notch.focusTerminal(self?.store.selected?.hostView, activate: true)
         }
@@ -96,6 +97,40 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             }
         }
 
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: NSApp,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.collapseForOtherApp()
+            }
+        }
+
+        // Hover and summon use a nonactivating panel, so Top Notch often never
+        // becomes the active app. Resign-active then never fires. Watch other
+        // apps directly: a click or keystroke there, or one of them coming
+        // frontmost, folds the notch card.
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.collapseForOtherApp()
+            }
+        }
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            MainActor.assumeIsolated {
+                guard pid != ProcessInfo.processInfo.processIdentifier else { return }
+                self?.collapseForOtherApp()
+            }
+        }
+
         apply(mode: .collapsed, reason: "launch")
     }
 
@@ -127,11 +162,38 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Click the collapsed notch. With hover open on, this only pulls a popped-out window forward.
+    func notchClicked() {
+        switch mode {
+        case .windowed:
+            focusWindowedIfNeeded()
+        case .collapsed:
+            guard !AppSettings.shared.hoverOpens else { return }
+            hoverInside = true
+            apply(mode: .expanded, reason: "click")
+        case .expanded, .pinned:
+            break
+        }
+    }
+
     func hoverExited() {
         guard hoverInside else { return }
         hoverInside = false
         guard mode == .expanded else { return }
         apply(mode: .collapsed, reason: "leave")
+    }
+
+    /// The notch card stays on screen across apps. Leaving Top Notch should
+    /// fold it. A kicked-out window is a normal window and stays put.
+    private func collapseForOtherApp() {
+        switch mode {
+        case .expanded, .pinned:
+            hoverInside = false
+            notch.cancelPendingHoverOpen()
+            apply(mode: .collapsed, reason: "deactivate")
+        case .collapsed, .windowed:
+            break
+        }
     }
 
     func togglePin() {
@@ -175,6 +237,9 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     func shutdown() {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
+        }
+        if let outsideMonitor {
+            NSEvent.removeMonitor(outsideMonitor)
         }
         setPresenceWatch(false)
         store.terminateAll()
@@ -326,6 +391,12 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
 
     private func syncIdleWindow() {
         guard mode == .collapsed, !store.isAnyBusy else { return }
+        if !AppSettings.shared.hoverOpens {
+            if !notch.panel.isVisible {
+                notch.orderFront()
+            }
+            return
+        }
         let approach = geometry.hitTarget().insetBy(dx: -28, dy: -36)
         let pointerNear = approach.contains(NSEvent.mouseLocation)
         let visible = notch.panel.isVisible
@@ -416,11 +487,17 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         let keyCode = event.keyCode
         let mods = flags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function])
-        if keyCode == 53, mods.isEmpty, !store.isAnyBusy {
+        if keyCode == 53, mods.isEmpty {
             switch mode {
             case .expanded, .pinned:
-                apply(mode: .collapsed, reason: "escape")
-                return true
+                // Busy polling is off while the card is open, so read the
+                // selected tab's foreground group now. A running app keeps
+                // Escape; an idle shell folds back into the notch.
+                store.selected?.refreshBusy()
+                if store.selected?.isBusy != true {
+                    apply(mode: .collapsed, reason: "escape")
+                    return true
+                }
             default:
                 break
             }
@@ -499,6 +576,13 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     }
 
     private func settingsChanged() {
+        if AppSettings.shared.hoverOpens {
+            if mode == .collapsed {
+                notch.wakeHoverIfNeeded()
+            }
+        } else {
+            notch.cancelPendingHoverOpen()
+        }
         geometry = NotchGeometry.resolve()
         switch mode {
         case .expanded, .pinned:

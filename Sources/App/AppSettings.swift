@@ -159,6 +159,26 @@ extension NSColor {
         return from.blended(withFraction: t, of: to) ?? to
     }
 
+    convenience init?(hexRGB: String) {
+        var text = hexRGB.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("#") { text.removeFirst() }
+        guard text.count == 6, let value = UInt32(text, radix: 16) else { return nil }
+        self.init(
+            srgbRed: CGFloat((value >> 16) & 0xff) / 255,
+            green: CGFloat((value >> 8) & 0xff) / 255,
+            blue: CGFloat(value & 0xff) / 255,
+            alpha: 1
+        )
+    }
+
+    var hexRGB: String {
+        let color = usingColorSpace(.sRGB) ?? self
+        func byte(_ component: CGFloat) -> Int {
+            Int((min(1, max(0, component)) * 255).rounded())
+        }
+        return String(format: "#%02X%02X%02X", byte(color.redComponent), byte(color.greenComponent), byte(color.blueComponent))
+    }
+
     func isClose(to other: NSColor, tolerance: CGFloat = 0.012) -> Bool {
         guard let from = usingColorSpace(.sRGB), let to = other.usingColorSpace(.sRGB) else { return false }
         return abs(from.redComponent - to.redComponent) < tolerance
@@ -184,6 +204,7 @@ final class AppSettings: ObservableObject {
         static let cursorBlink = "cursorBlink"
         static let shellPath = "shellPath"
         static let startupDirectory = "startupDirectory"
+        static let hoverOpens = "hoverOpens"
         static let hoverEnter = "hoverEnterMs"
         static let hoverLeave = "hoverLeaveMs"
         static let cardHeight = "cardHeight"
@@ -194,6 +215,20 @@ final class AppSettings: ObservableObject {
         static let confirmQuitWhileBusy = "confirmQuitWhileBusy"
         static let summonHotkey = "summonHotkey"
         static let hasOpenedSettings = "hasOpenedSettings"
+        static let promptColorEnabled = "promptColorEnabled"
+        static let promptColorHex = "promptColorHex"
+    }
+
+    /// Blue that stays readable on Ink, Slate, and Paper.
+    static let defaultPromptColorHex = "#5D94E1"
+
+    /// `#RRGGBB`, or empty when the prompt should keep its own colors.
+    nonisolated static var promptColorFileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base
+            .appendingPathComponent("TopNotch Terminal", isDirectory: true)
+            .appendingPathComponent("prompt-color")
     }
 
     @Published var fontSize: Double {
@@ -226,6 +261,11 @@ final class AppSettings: ObservableObject {
 
     @Published var startupDirectory: String {
         didSet { store(startupDirectory, key: Key.startupDirectory, old: oldValue) }
+    }
+
+    /// When off, the notch opens on click. Moving the pointer away still closes it.
+    @Published var hoverOpens: Bool {
+        didSet { store(hoverOpens, key: Key.hoverOpens, old: oldValue) }
     }
 
     @Published var hoverEnterMs: Double {
@@ -266,6 +306,30 @@ final class AppSettings: ObservableObject {
 
     @Published var hasOpenedSettings: Bool {
         didSet { store(hasOpenedSettings, key: Key.hasOpenedSettings, old: oldValue) }
+    }
+
+    /// When on, zsh draws the prompt (the `user@host ~ %` text) in `promptColorHex`.
+    @Published var promptColorEnabled: Bool {
+        didSet {
+            store(promptColorEnabled, key: Key.promptColorEnabled, old: oldValue)
+            if promptColorEnabled != oldValue { syncPromptColorFile() }
+        }
+    }
+
+    @Published var promptColorHex: String {
+        didSet {
+            let normalized = Self.normalizedPromptHex(promptColorHex)
+            if promptColorHex != normalized {
+                promptColorHex = normalized
+                return
+            }
+            store(promptColorHex, key: Key.promptColorHex, old: oldValue)
+            if promptColorHex != oldValue { syncPromptColorFile() }
+        }
+    }
+
+    var promptNSColor: NSColor {
+        NSColor(hexRGB: promptColorHex) ?? NSColor(hexRGB: Self.defaultPromptColorHex) ?? .systemBlue
     }
 
     /// Shown in Settings the first time the window opens. Not persisted.
@@ -370,6 +434,7 @@ final class AppSettings: ObservableObject {
         cursorBlink = Self.storedBool(Key.cursorBlink, default: true)
         shellPath = UserDefaults.standard.string(forKey: Key.shellPath) ?? ""
         startupDirectory = UserDefaults.standard.string(forKey: Key.startupDirectory) ?? ""
+        hoverOpens = Self.storedBool(Key.hoverOpens, default: true)
         let enter = UserDefaults.standard.double(forKey: Key.hoverEnter)
         hoverEnterMs = enter > 0 ? enter : 120
         let leave = UserDefaults.standard.double(forKey: Key.hoverLeave)
@@ -384,7 +449,28 @@ final class AppSettings: ObservableObject {
         confirmQuitWhileBusy = Self.storedBool(Key.confirmQuitWhileBusy, default: true)
         summonHotkey = SummonHotkeyChoice(rawValue: UserDefaults.standard.string(forKey: Key.summonHotkey) ?? "") ?? .none
         hasOpenedSettings = UserDefaults.standard.bool(forKey: Key.hasOpenedSettings)
+        promptColorEnabled = Self.storedBool(Key.promptColorEnabled, default: false)
+        promptColorHex = Self.normalizedPromptHex(UserDefaults.standard.string(forKey: Key.promptColorHex) ?? "")
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        syncPromptColorFile()
+    }
+
+    func syncPromptColorFile() {
+        let url = Self.promptColorFileURL
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let body = promptColorEnabled ? promptColorHex + "\n" : ""
+            try Data(body.utf8).write(to: url, options: .atomic)
+        } catch {
+            NSLog("Prompt color file failed: \(error.localizedDescription)")
+        }
+    }
+
+    static func normalizedPromptHex(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("#") { text.removeFirst() }
+        guard text.count == 6, UInt32(text, radix: 16) != nil else { return defaultPromptColorHex }
+        return "#" + text.uppercased()
     }
 
     private func storeClampedHeight() {

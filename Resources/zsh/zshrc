@@ -27,3 +27,87 @@ nohup() {
   fi
   command nohup "$@"
 }
+
+# Settings writes `#RRGGBB` into TOPNOTCH_PROMPT_COLOR_FILE. Empty means leave
+# the prompt alone. Read on every prompt so a color change shows up in tabs
+# that are already open. Typed input stays the terminal's foreground: the
+# color wraps PS1 and PS2, then resets.
+_tnt_prompt_base_ps1=${PS1-}
+_tnt_prompt_base_ps2=${PS2-}
+_tnt_prompt_painted_ps1=''
+_tnt_prompt_painted_ps2=''
+
+_tnt_prompt_color_hex() {
+  emulate -L zsh
+  local file=${TOPNOTCH_PROMPT_COLOR_FILE-}
+  [[ -n $file && -r $file ]] || return 1
+  local hex
+  IFS= read -r hex < "$file" || true
+  hex=${hex//[[:space:]]/}
+  [[ $hex == '#'[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f] ]] || return 1
+  print -r -- "$hex"
+}
+
+# One foreground for the whole prompt. Drop color codes the theme already
+# baked in, and leave bold, underline, and non-color %{ %} sequences.
+# Result is $_tnt_prompt_flat so a trailing newline in PS1 survives.
+_tnt_prompt_flatten() {
+  emulate -L zsh
+  setopt extendedglob
+  local s=$1
+  local esc=$'\e'
+  # Patterns live in variables so a } does not close the ${s//} expansion.
+  local -a pats
+  pats=(
+    "%{[^%]#${esc}[[][0-9;]#m%}"
+    "${esc}[[][0-9;]#m"
+    '%[FK]{[^}]##}'
+    '%[FKfk]'
+  )
+  local pat
+  for pat in "${pats[@]}"; do
+    s=${s//$~pat/}
+  done
+  typeset -g _tnt_prompt_flat=$s
+}
+
+_tnt_prompt_paint() {
+  emulate -L zsh
+  setopt nopromptsubst nopromptbang nopromptpercent
+
+  if [[ -n $_tnt_prompt_painted_ps1 && $PS1 == $_tnt_prompt_painted_ps1 ]]; then
+    PS1=$_tnt_prompt_base_ps1
+  else
+    _tnt_prompt_base_ps1=$PS1
+  fi
+  if [[ -n $_tnt_prompt_painted_ps2 && $PS2 == $_tnt_prompt_painted_ps2 ]]; then
+    PS2=$_tnt_prompt_base_ps2
+  else
+    _tnt_prompt_base_ps2=$PS2
+  fi
+
+  local hex
+  if ! hex=$(_tnt_prompt_color_hex); then
+    _tnt_prompt_painted_ps1=''
+    _tnt_prompt_painted_ps2=''
+    return
+  fi
+
+  local r=$((16#${hex[2,3]}))
+  local g=$((16#${hex[4,5]}))
+  local b=$((16#${hex[6,7]}))
+  local esc=$'\e'
+  local open="%{${esc}[38;2;${r};${g};${b}m%}"
+  local close="%{${esc}[39m%}"
+  _tnt_prompt_flatten "$_tnt_prompt_base_ps1"
+  local flat1=$_tnt_prompt_flat
+  _tnt_prompt_flatten "$_tnt_prompt_base_ps2"
+  local flat2=$_tnt_prompt_flat
+  PS1="${open}${flat1}${close}"
+  PS2="${open}${flat2}${close}"
+  _tnt_prompt_painted_ps1=$PS1
+  _tnt_prompt_painted_ps2=$PS2
+}
+
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _tnt_prompt_paint

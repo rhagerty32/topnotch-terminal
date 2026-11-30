@@ -268,6 +268,7 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
         dict["TERM"] = "xterm-256color"
         dict["COLORTERM"] = "truecolor"
         dict["TERM_PROGRAM"] = "TopNotchTerminal"
+        dict["TOPNOTCH_PROMPT_COLOR_FILE"] = AppSettings.promptColorFileURL.path
         dict["TOPNOTCH_SOCKET"] = IPC.socketPath
         if let zdot = Self.installZshDotDir() {
             dict["ZDOTDIR"] = zdot

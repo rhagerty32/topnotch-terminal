@@ -179,7 +179,7 @@ final class NotchChromeView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if showsBusyIsland, !showsChrome {
+        if !showsChrome {
             onMouseDown?()
         } else {
             super.mouseDown(with: event)
@@ -468,7 +468,7 @@ final class NotchPanelController: NSObject {
     let chrome = NotchChromeView()
     var onHoverEnter: (() -> Void)?
     var onHoverExit: (() -> Void)?
-    var onBusyClick: (() -> Void)?
+    var onNotchClick: (() -> Void)?
     var onMotionSettled: (() -> Void)?
     var onUserInteract: (() -> Void)? {
         get { panel.onUserInteract }
@@ -505,7 +505,7 @@ final class NotchPanelController: NSObject {
         chrome.postsFrameChangedNotifications = true
         chrome.onHoverEnter = { [weak self] in self?.scheduleEnter() }
         chrome.onHoverExit = { [weak self] in self?.scheduleExit() }
-        chrome.onMouseDown = { [weak self] in self?.onBusyClick?() }
+        chrome.onMouseDown = { [weak self] in self?.onNotchClick?() }
         installTracking()
     }
 
@@ -672,8 +672,14 @@ final class NotchPanelController: NSObject {
         trackingHost = host
     }
 
+    func cancelPendingHoverOpen() {
+        enterWork?.cancel()
+        enterWork = nil
+    }
+
     private func scheduleEnter() {
         exitWork?.cancel()
+        guard AppSettings.shared.hoverOpens else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.onHoverEnter?()
         }

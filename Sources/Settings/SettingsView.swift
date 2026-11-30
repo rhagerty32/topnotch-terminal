@@ -24,8 +24,11 @@ final class SettingsWindowController: NSWindowController {
 
     func show() {
         // Stay an accessory so opening Settings does not plant a Dock icon.
-        // orderFrontRegardless is what actually raises the window for a menu-bar app.
+        // The notch panel lives above the menu bar, so a normal window opens
+        // behind the card. Sit one level higher and the settings window
+        // covers the terminal instead of the other way around.
         NSApp.activate(ignoringOtherApps: true)
+        window?.level = NSWindow.Level(rawValue: Int(NSWindow.Level.mainMenu.rawValue) + 4)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
@@ -137,7 +140,7 @@ private struct AppearancePane: View {
         VStack(alignment: .leading, spacing: 14) {
             PaneHeader(
                 title: "Appearance",
-                detail: "The card opens black with the notch, then eases into the theme. Type, toolbar, and shell all take that color."
+                detail: "The card opens black with the notch, then eases into the theme. Type, toolbar, and shell take that color. The prompt can use its own."
             )
             Picker("Theme", selection: $settings.theme) {
                 ForEach(TerminalTheme.allCases) { theme in
@@ -167,6 +170,18 @@ private struct AppearancePane: View {
                 }
             }
             Toggle("Blink cursor", isOn: $settings.cursorBlink)
+            Toggle("Color the prompt", isOn: $settings.promptColorEnabled)
+            if settings.promptColorEnabled {
+                HStack {
+                    Text("Prompt color")
+                    Spacer()
+                    TapColorDial(hex: $settings.promptColorHex)
+                }
+            }
+            Text("The user@host ~ % text in zsh, as one color. A new tab picks it up. Later changes show on the next prompt. What you type keeps the theme color.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             TerminalPreview(settings: settings)
         }
     }
@@ -178,8 +193,8 @@ private struct TerminalPreview: View {
     var body: some View {
         let palette = settings.palette
         HStack(spacing: 0) {
-            Text("~/src % ")
-                .foregroundStyle(Color(nsColor: palette.foreground).opacity(0.55))
+            Text("user@host ~ % ")
+                .foregroundStyle(promptStyle(palette))
             Text("npm run build")
                 .foregroundStyle(Color(nsColor: palette.foreground))
             Text(cursorMark)
@@ -194,6 +209,13 @@ private struct TerminalPreview: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
         )
+    }
+
+    private func promptStyle(_ palette: TerminalPalette) -> Color {
+        if settings.promptColorEnabled {
+            return Color(nsColor: settings.promptNSColor)
+        }
+        return Color(nsColor: palette.foreground).opacity(0.55)
     }
 
     private var cursorMark: String {
@@ -227,9 +249,16 @@ private struct NotchPane: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle("Remember the bottom-edge drag", isOn: $settings.rememberDrag)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Hover open: \(Int(settings.hoverEnterMs)) ms")
-                Slider(value: $settings.hoverEnterMs, in: 0...400, step: 10)
+            Toggle("Open on hover", isOn: $settings.hoverOpens)
+            if settings.hoverOpens {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Hover open: \(Int(settings.hoverEnterMs)) ms")
+                    Slider(value: $settings.hoverEnterMs, in: 0...400, step: 10)
+                }
+            } else {
+                Text("Click the notch to open. Moving away still closes it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Hover close: \(Int(settings.hoverLeaveMs)) ms")

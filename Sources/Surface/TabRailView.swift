@@ -400,7 +400,7 @@ private final class NewTabItem: NSView {
         wantsLayer = true
         layer?.cornerCurve = .continuous
         layer?.cornerRadius = 6
-        layer?.borderWidth = 0.6
+        layer?.borderWidth = 0
         icon.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Tab")?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
         icon.imageScaling = .scaleProportionallyDown
@@ -443,7 +443,7 @@ private final class NewTabItem: NSView {
     }
 
     private func paint() {
-        layer?.backgroundColor = ink.withAlphaComponent(hovered ? 0.12 : 0.06).cgColor
-        layer?.borderColor = ink.withAlphaComponent(hovered ? 0.16 : 0.08).cgColor
+        layer?.backgroundColor = (hovered ? ink.withAlphaComponent(0.12) : .clear).cgColor
+        layer?.borderColor = NSColor.clear.cgColor
     }
 }
