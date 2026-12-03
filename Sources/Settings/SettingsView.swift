@@ -295,6 +295,11 @@ private struct ShellPane: View {
             Text("Leave the directory blank to start at home.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Toggle("Suggest commands and paths", isOn: $settings.completionsEnabled)
+            Text("The menu while you type. Tab accepts the highlighted row. Off, Tab goes straight to the shell.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -329,7 +334,9 @@ private struct ShortcutsPane: View {
                 ShortcutRow(chord: "⌘W", action: "Close tab. The last tab stays.")
                 ShortcutRow(chord: "⌘1–⌘9", action: "Switch tab")
                 ShortcutRow(chord: "⌃Tab", action: "Next tab")
-                ShortcutRow(chord: "Escape", action: "Hide, when nothing is running")
+                ShortcutRow(chord: "⌘F", action: "Find. Return jumps, ⇧Return goes back.")
+                ShortcutRow(chord: "⌘G", action: "Next match. ⇧⌘G goes back.")
+                ShortcutRow(chord: "Escape", action: "Close find, then hide when nothing is running")
                 ShortcutRow(chord: "⌘,", action: "Settings")
             }
             .font(.callout)

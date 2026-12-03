@@ -4,6 +4,10 @@ import SwiftTerm
 
 final class TrackingTerminalView: LocalProcessTerminalView {
     var onSubmitCommand: ((String) -> Void)?
+    /// PTY output landed. Find uses this to refresh matches without scanning on every byte.
+    var onBufferChanged: (() -> Void)?
+    /// The viewport moved. Find redraws the gray matches without starting a new search.
+    var onViewportChanged: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -27,6 +31,20 @@ final class TrackingTerminalView: LocalProcessTerminalView {
             for constraint in scroller.constraints where constraint.firstAttribute == .width {
                 constraint.constant = 0
             }
+        }
+    }
+
+    override func scrolled(source: TerminalView, position: Double) {
+        super.scrolled(source: source, position: position)
+        onViewportChanged?()
+    }
+
+    override func dataReceived(slice: ArraySlice<UInt8>) {
+        super.dataReceived(slice: slice)
+        guard onBufferChanged != nil else { return }
+        // After feed returns. Searching inside the read would re-enter the terminal.
+        DispatchQueue.main.async { [weak self] in
+            self?.onBufferChanged?()
         }
     }
 
@@ -113,6 +131,80 @@ enum CommandLineReader {
         return col
     }
 
+    /// The command being typed, and the cursor as a character offset into it.
+    /// Nil when the cursor is not sitting on a prompt.
+    static func promptInput(from terminal: Terminal) -> (text: String, cursor: Int)? {
+        let cursor = Position(col: terminal.buffer.x, row: terminal.buffer.y)
+        var origin: Int?
+        var startCol: Int?
+        let top = max(0, cursor.row - 32)
+        for row in stride(from: cursor.row, through: top, by: -1) {
+            if let col = promptEndColumn(row: row, terminal: terminal) {
+                origin = row
+                startCol = col
+                break
+            }
+            if row < cursor.row, rowIsBlank(row, terminal: terminal) {
+                break
+            }
+        }
+        guard let origin, let startCol else { return nil }
+        if cursor.row > origin {
+            for row in (origin + 1)...cursor.row {
+                if terminal.getLine(row: row)?.isWrapped != true {
+                    return nil
+                }
+            }
+        }
+
+        var last = max(cursor.row, origin)
+        while last + 1 < terminal.rows, terminal.getLine(row: last + 1)?.isWrapped == true {
+            last += 1
+        }
+
+        var chars: [Character] = []
+        var cursorIndex: Int?
+        for row in origin...last {
+            var col = row == origin ? startCol : 0
+            while col < terminal.cols {
+                if row == cursor.row, col == cursor.col, cursorIndex == nil {
+                    cursorIndex = chars.count
+                }
+                guard let data = terminal.getCharData(col: col, row: row) else { break }
+                let ch = terminal.getCharacter(for: data)
+                if data.width <= 0 {
+                    if ch != "\0", !chars.isEmpty {
+                        chars.append(ch)
+                    }
+                    col += 1
+                    continue
+                }
+                if ch != "\0" {
+                    chars.append(ch)
+                }
+                col += max(1, Int(data.width))
+            }
+        }
+        if cursorIndex == nil {
+            cursorIndex = chars.count
+        }
+        var end = chars.count
+        let cursorAt = cursorIndex ?? end
+        while end > cursorAt, end > 0, chars[end - 1] == " " || chars[end - 1] == "\u{0}" {
+            end -= 1
+        }
+        let text = String(chars.prefix(end))
+        return (text, min(cursorAt, text.count))
+    }
+
+    private static func rowIsBlank(_ row: Int, terminal: Terminal) -> Bool {
+        for col in 0..<terminal.cols {
+            let ch = terminal.getCharacter(col: col, row: row) ?? " "
+            if ch != "\0", !ch.isWhitespace { return false }
+        }
+        return true
+    }
+
     private static func stripPrompt(_ line: String) -> String? {
         var cut: String.Index?
         for marker in promptMarkers {
@@ -158,8 +250,34 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
         hostView.onSubmitCommand = { [weak self] command in
             guard let self else { return }
             self.lastCommand = command
+            CommandHistory.shared.record(command)
+            if let next = Self.directoryAfter(command: command, cwd: self.cwd) {
+                self.cwd = next
+            }
             NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
         }
+        hostView.onBufferChanged = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.noteScreenChanged()
+            }
+        }
+        hostView.onViewportChanged = { [weak self] in
+            MainActor.assumeIsolated {
+                self?.onViewportChanged?()
+            }
+        }
+    }
+
+    /// Shell output or a resize. Find uses this to refresh matches.
+    var onContentChanged: (() -> Void)?
+    /// The input line changed. Completions use this so find can keep the other callback.
+    var onInputChanged: (() -> Void)?
+    /// Scroll. Find paints the other matches in the new viewport.
+    var onViewportChanged: (() -> Void)?
+
+    private func noteScreenChanged() {
+        onContentChanged?()
+        onInputChanged?()
     }
 
     @MainActor
@@ -173,6 +291,9 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
             .appendingPathComponent("bin/tnt-shell", isDirectory: false)
             .path
         let directory = settings.resolvedStartupDirectory
+        if cwd == nil {
+            cwd = directory
+        }
         if let launcher, FileManager.default.isExecutableFile(atPath: launcher) {
             // Accessory apps are the "responsible process" for PTY children, so
             // GUI launches (Cursor, open -a, …) stay in the background. Spawn
@@ -354,7 +475,13 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
         }
     }
 
-    nonisolated func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    nonisolated func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.noteScreenChanged()
+            }
+        }
+    }
 
     nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
         MainActor.assumeIsolated {
@@ -365,9 +492,45 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
 
     nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
         MainActor.assumeIsolated {
-            self.cwd = directory
+            self.cwd = Self.normalizeDirectory(directory) ?? self.cwd
             NotificationCenter.default.post(name: .topNotchSessionChromeDidChange, object: self)
         }
+    }
+
+    /// `cd somewhere` updates the directory before the shell reports it back.
+    static func directoryAfter(command: String, cwd: String?) -> String? {
+        let parts = command.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        guard let first = parts.first?.lowercased(), first == "cd" || first == "pushd" else { return nil }
+        let base = cwd ?? NSHomeDirectory()
+        if parts.count == 1 { return NSHomeDirectory() }
+        guard parts.count == 2, parts[1] != "-" else { return nil }
+        var arg = parts[1]
+        if (arg.hasPrefix("\"") && arg.hasSuffix("\"") && arg.count >= 2)
+            || (arg.hasPrefix("'") && arg.hasSuffix("'") && arg.count >= 2) {
+            arg = String(arg.dropFirst().dropLast())
+        }
+        let expanded = (arg as NSString).expandingTildeInPath
+        let path = expanded.hasPrefix("/") ? expanded : (base as NSString).appendingPathComponent(expanded)
+        let standard = (path as NSString).standardizingPath
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: standard, isDirectory: &isDir), isDir.boolValue else { return nil }
+        return standard
+    }
+
+    /// OSC 7 arrives as a `file://` URL. Completions need a filesystem path.
+    static func normalizeDirectory(_ raw: String?) -> String? {
+        guard var raw else { return nil }
+        raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return nil }
+        if raw.hasPrefix("file:") {
+            let urlText = raw.hasPrefix("file://") ? raw : "file://" + raw
+            if let url = URL(string: urlText), url.isFileURL, url.path.hasPrefix("/") {
+                return url.path
+            }
+        }
+        let expanded = (raw as NSString).expandingTildeInPath
+        if expanded.hasPrefix("/") { return expanded }
+        return nil
     }
 
     nonisolated func processTerminated(source: TerminalView, exitCode: Int32?) {

@@ -14,6 +14,7 @@ final class WorkspaceView: NSView {
     private var pinnedGrid: NSSize?
     private var copiedPill: NSView?
     private var copiedToken = 0
+    private var finder: TerminalFinder!
 
     init(store: SessionStore) {
         self.store = store
@@ -37,14 +38,31 @@ final class WorkspaceView: NSView {
             self?.store.close(session)
         }
         rail.onRename = { [weak self] id, name in self?.store.rename(id, to: name) }
+        finder = TerminalFinder(store: store, host: self)
+        finder.layoutHost = { [weak self] in self?.layoutSubtreeIfNeeded() }
         reload(focus: false)
     }
+
+    var isFindOpen: Bool { finder?.isOpen == true }
+
+    func isFindFieldFocused(_ responder: NSResponder?) -> Bool {
+        finder?.isFieldFocused(responder) == true
+    }
+
+    func openFind() { finder?.open() }
+    func closeFind() { finder?.close() }
+    func findNext() { finder?.findNext() }
+    func findPrevious() { finder?.findPrevious() }
+
+    /// A key is going to the shell. The find highlight must not be treated as the command selection.
+    func yieldFindSelection() { finder?.yieldSelection() }
 
     func applyWash(_ wash: TerminalPalette) {
         let color = wash.background.cgColor
         layer?.backgroundColor = color
         stage.layer?.backgroundColor = color
         rail.applyWash(wash)
+        finder?.applyWash(wash)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -79,6 +97,12 @@ final class WorkspaceView: NSView {
         rail.isHidden = !many
         if many {
             rail.reload(sessions: sessions, selected: store.selectedID)
+        }
+        for session in sessions {
+            finder?.bind(session)
+        }
+        if selectionChanged {
+            finder?.noteSessionChanged()
         }
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -202,6 +226,7 @@ final class WorkspaceView: NSView {
         if let copiedPill, !copiedPill.isHidden {
             placeCopiedPill(copiedPill)
         }
+        finder?.layout(in: stage.frame)
         for session in store.sessions where session.id != store.selectedID {
             if session.hostView.frame != park.bounds {
                 session.hostView.frame = park.bounds

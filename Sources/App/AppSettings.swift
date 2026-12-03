@@ -259,6 +259,7 @@ final class AppSettings: ObservableObject {
         static let cursorBlink = "cursorBlink"
         static let shellPath = "shellPath"
         static let startupDirectory = "startupDirectory"
+        static let completionsEnabled = "completionsEnabled"
         static let hoverOpens = "hoverOpens"
         static let hoverEnter = "hoverEnterMs"
         static let hoverLeave = "hoverLeaveMs"
@@ -317,6 +318,11 @@ final class AppSettings: ObservableObject {
 
     @Published var startupDirectory: String {
         didSet { store(startupDirectory, key: Key.startupDirectory, old: oldValue) }
+    }
+
+    /// Path and command menu while typing. Tab still reaches the shell when this is off.
+    @Published var completionsEnabled: Bool {
+        didSet { store(completionsEnabled, key: Key.completionsEnabled, old: oldValue) }
     }
 
     /// When off, the notch opens on click. Moving the pointer away still closes it.
@@ -497,6 +503,7 @@ final class AppSettings: ObservableObject {
         cursorBlink = Self.storedBool(Key.cursorBlink, default: true)
         shellPath = UserDefaults.standard.string(forKey: Key.shellPath) ?? ""
         startupDirectory = UserDefaults.standard.string(forKey: Key.startupDirectory) ?? ""
+        completionsEnabled = Self.storedBool(Key.completionsEnabled, default: true)
         hoverOpens = Self.storedBool(Key.hoverOpens, default: true)
         let enter = UserDefaults.standard.double(forKey: Key.hoverEnter)
         hoverEnterMs = enter > 0 ? enter : 120

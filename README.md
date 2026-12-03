@@ -128,6 +128,7 @@ xattr -dr com.apple.quarantine "/Applications/TopNotch Terminal.app"
 | Show it from anywhere | **Show Terminal** in the menu, type `focus`, `open topnotch://`, or a summon shortcut |
 | New tab / close tab | ⌘T / ⌘W, or the + and × toolbar buttons. The last tab can’t be closed |
 | Switch tab | ⌘1–⌘9, or Control-Tab (Shift to go back) |
+| Find | ⌘F opens the field at the top right. Return / ⌘G next, ⇧Return / ⇧⌘G previous. Escape closes it |
 | Rename a tab | Double-click it in the tab rail |
 | Resize | Drag the bottom edge, or pick 420, 540 or 640 pt in Settings |
 | Settings | Opens when you open the app (by default). Also ⌘, , the gear, or the menu |
@@ -142,7 +143,7 @@ Editing works like a Mac text field, not raw terminal chords. Shift-arrows grow 
 | General | What opening the app does (Show Settings by default), open at login, confirm quit while a command runs |
 | Appearance | Theme (Ink, Slate, Paper), font (SF Mono, Menlo, Monaco or an installed font), size (9–18 pt, default 13), cursor (block, bar, underline), blink, optional zsh prompt color |
 | Notch | Height (420 / 540 / 640 pt), remember a dragged height, open on hover (on by default; off means click the notch), hover open (0–400 ms) and close (50–800 ms) delays, show the running command on the island |
-| Shell | Shell path (blank uses `$SHELL`), startup directory (blank uses your home folder) |
+| Shell | Shell path (blank uses `$SHELL`), startup directory (blank uses your home folder), command and path suggestions (on by default) |
 | Shortcuts | An optional global summon shortcut: ⌃⌥T, ⌥Space or ⌘⇧Space (none by default). ⌘⇧C copies the last command’s output and can be changed. The other chords are fixed |
 
 Animations follow **Reduce Motion** in System Settings.

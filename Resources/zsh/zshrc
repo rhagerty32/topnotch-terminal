@@ -109,5 +109,41 @@ _tnt_prompt_paint() {
   _tnt_prompt_painted_ps2=$PS2
 }
 
+# Tell the terminal the real directory after every command. The macOS default
+# prompt only shows the last path piece, which is not enough to complete files.
+typeset -gA _tnt_url_keep
+_tnt_url_init() {
+  emulate -L zsh
+  (( ${#_tnt_url_keep} )) && return
+  local spec=$'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._~/'
+  local i ch h
+  for (( i = 1; i <= ${#spec}; i++ )); do
+    ch=${spec[i]}
+    h=$(printf '%02X' "'$ch")
+    _tnt_url_keep[$h]=$ch
+  done
+}
+
+_tnt_report_cwd() {
+  emulate -L zsh
+  setopt localoptions extendedglob
+  [[ -n $PWD ]] || return
+  _tnt_url_init
+  local hex out='' pair i host
+  hex=$(printf '%s' "$PWD" | od -An -tx1) || return
+  hex=${hex//[[:space:]]/}
+  for (( i = 1; i + 1 <= ${#hex}; i += 2 )); do
+    pair=${(U)hex[i,i+1]}
+    if [[ -n ${_tnt_url_keep[$pair]} ]]; then
+      out+=${_tnt_url_keep[$pair]}
+    else
+      out+="%$pair"
+    fi
+  done
+  host=${HOST:-$(hostname)}
+  print -n -- $'\e]7;file://'"${host}${out}"$'\a'
+}
+
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd _tnt_prompt_paint
+add-zsh-hook precmd _tnt_report_cwd

@@ -33,6 +33,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     /// Kickback switches the app back to an accessory, which looks like
     /// another app taking focus. Ignore that long enough for the card to land.
     private var outsideCollapseSuppressedUntil: CFTimeInterval = 0
+    private let completions = CompletionController()
 
     init(store: SessionStore) {
         self.store = store
@@ -75,7 +76,17 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             if self.mode == .collapsed {
                 self.refreshCollapsedPresence()
             }
+            self.completions.bind(self.store)
         }
+        completions.isActive = { [weak self] in
+            guard AppSettings.shared.completionsEnabled else { return false }
+            guard let self, let view = self.store.selected?.hostView else { return false }
+            return self.isTerminalFocused(view)
+        }
+        completions.bind(store)
+        let path = TerminalSession.processEnvironment().first { $0.hasPrefix("PATH=") }.map { String($0.dropFirst(5)) }
+            ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        completions.start(shell: AppSettings.shared.resolvedShell, path: path)
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
@@ -401,6 +412,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
 
         switch newMode {
         case .collapsed:
+            completions.hide()
             if previous == .windowed {
                 reparentToNotch()
             }
@@ -693,6 +705,33 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         windowController?.makeFirstResponder(store.selected?.hostView)
     }
 
+    var canFind: Bool {
+        guard surfaceIsKey else { return false }
+        if workspace.isFindFieldFocused(NSApp.keyWindow?.firstResponder) { return true }
+        return !keyWindowIsEditingText()
+    }
+
+    func openFind() {
+        guard canFind || workspace.isFindOpen else { return }
+        workspace.openFind()
+    }
+
+    func findNext() {
+        guard canFind || workspace.isFindOpen else { return }
+        workspace.findNext()
+    }
+
+    func findPrevious() {
+        guard canFind || workspace.isFindOpen else { return }
+        workspace.findPrevious()
+    }
+
+    private var surfaceIsKey: Bool {
+        let key = NSApp.keyWindow
+        if mode == .windowed { return key === windowController }
+        return key === notch.panel
+    }
+
     private func handleKey(_ event: NSEvent) -> Bool {
         if let key = NSApp.keyWindow, key !== notch.panel, key !== windowController {
             return false
@@ -702,8 +741,30 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         let keyCode = event.keyCode
         let mods = flags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function])
+        let command = flags.contains(.command) && !flags.contains(.control) && !flags.contains(.option)
+        let key = chars.lowercased()
+        if command && (key == "f" || key == "g") {
+            guard canFind else { return false }
+            if key == "f" {
+                workspace.openFind()
+            } else if flags.contains(.shift) {
+                workspace.findPrevious()
+            } else {
+                workspace.findNext()
+            }
+            return true
+        }
         if !keyWindowIsEditingText(), AppSettings.shared.copyLastOutputChord?.matches(event) == true {
             copyLastCommandOutput()
+            return true
+        }
+        if keyCode == 53, mods.isEmpty {
+            if let session = store.selected, isTerminalFocused(session.hostView), completions.dismissIfShowing() {
+                return true
+            }
+        }
+        if keyCode == 53, mods.isEmpty, workspace.isFindOpen {
+            workspace.closeFind()
             return true
         }
         if keyCode == 53, mods.isEmpty {
@@ -737,9 +798,23 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             store.selectIndex(n - 1)
             return true
         }
-        if let view = store.selected?.hostView, isTerminalFocused(view) {
-            if KeyboardSelection.handle(event, in: view) { return true }
-            if KeyboardSelection.handleEditing(event, in: view) { return true }
+        if let session = store.selected, isTerminalFocused(session.hostView) {
+            let copying = flags.contains(.command) && chars.lowercased() == "c"
+            if !copying {
+                workspace.yieldFindSelection()
+            }
+            if completions.handle(event, session: session) { return true }
+            if KeyboardSelection.handle(event, in: session.hostView) {
+                completions.scheduleRefresh(session)
+                return true
+            }
+            if KeyboardSelection.handleEditing(event, in: session.hostView) {
+                completions.scheduleRefresh(session)
+                return true
+            }
+            let sent = sendCocoaFieldKeys(flags: flags, keyCode: keyCode)
+            completions.scheduleRefresh(session)
+            return sent
         } else if KeyboardSelection.paste(event, into: nil) {
             return true
         }
@@ -810,6 +885,9 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     }
 
     private func settingsChanged() {
+        if !AppSettings.shared.completionsEnabled {
+            completions.hide()
+        }
         if AppSettings.shared.hoverOpens {
             if mode == .collapsed {
                 notch.wakeHoverIfNeeded()

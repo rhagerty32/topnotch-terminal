@@ -27,7 +27,7 @@ Other useful targets:
 | `make generate` | Run `xcodegen generate` only |
 | `make build` | Generate + Debug `xcodebuild` |
 | `make release` | Generate + Release build |
-| `make dmg` | Release build and package `dist/TopNotchTerminal-0.2.2.dmg` |
+| `make dmg` | Release build and package `dist/TopNotchTerminal-0.2.3.dmg` |
 
 If `xcodebuild` complains about the Metal toolchain, follow the steps in [README.md](README.md#build-from-source).
 

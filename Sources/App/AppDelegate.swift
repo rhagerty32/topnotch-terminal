@@ -135,6 +135,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(NSMenuItem.separator())
+        edit.addItem(withTitle: "Find…", action: #selector(showFind), keyEquivalent: "f").target = self
+        edit.addItem(withTitle: "Find Next", action: #selector(findNext), keyEquivalent: "g").target = self
+        let previous = edit.addItem(withTitle: "Find Previous", action: #selector(findPrevious), keyEquivalent: "g")
+        previous.keyEquivalentModifierMask = [.command, .shift]
+        previous.target = self
         let editItem = NSMenuItem()
         editItem.submenu = edit
         main.addItem(editItem)
@@ -156,6 +162,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         SettingsWindow.show()
+    }
+
+    @objc private func showFind() { router?.openFind() }
+    @objc private func findNext() { router?.findNext() }
+    @objc private func findPrevious() { router?.findPrevious() }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(showFind), #selector(findNext), #selector(findPrevious):
+            return router?.canFind == true
+        default:
+            return true
+        }
     }
 
     /// Finder, Spotlight, and a second click open Settings unless the user picked

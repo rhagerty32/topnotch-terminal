@@ -24,7 +24,7 @@ final class NotchPanel: NSPanel {
         if hit is NSControl || hit is ResizeGrip { return false }
         var view: NSView? = hit
         while let current = view {
-            if current is TabRailView || current is OverlayToolbar || current is ResizeGrip { return false }
+            if current is TabRailView || current is OverlayToolbar || current is ResizeGrip || current is FindBar { return false }
             view = current.superview
         }
         return true
