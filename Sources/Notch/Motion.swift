@@ -152,3 +152,123 @@ final class RectSpring {
         value += velocity * dt
     }
 }
+
+/// Moves a whole window frame. Fast and damped so the flight stops on the
+/// target instead of bouncing past it.
+@MainActor
+final class FrameSpring {
+    private var timer: Timer?
+    private var lastTime: CFTimeInterval = 0
+    private var x = 0.0
+    private var y = 0.0
+    private var w = 0.0
+    private var h = 0.0
+    private var vx = 0.0
+    private var vy = 0.0
+    private var vw = 0.0
+    private var vh = 0.0
+    private var tx = 0.0
+    private var ty = 0.0
+    private var tw = 0.0
+    private var th = 0.0
+    private var onTick: ((NSRect) -> Void)?
+    private var onDone: (() -> Void)?
+
+    var isRunning: Bool { timer != nil }
+
+    func cancel() {
+        timer?.invalidate()
+        timer = nil
+        onTick = nil
+        onDone = nil
+    }
+
+    func animate(
+        from: NSRect,
+        to: NSRect,
+        velocity: CGVector = .zero,
+        tick: @escaping (NSRect) -> Void,
+        completion: (() -> Void)? = nil
+    ) {
+        cancel()
+        if AppSettings.shared.reduceMotion {
+            tick(to)
+            completion?()
+            return
+        }
+
+        x = from.origin.x
+        y = from.origin.y
+        w = from.size.width
+        h = from.size.height
+        tx = to.origin.x
+        ty = to.origin.y
+        tw = to.size.width
+        th = to.size.height
+        vx = velocity.dx
+        vy = velocity.dy
+        vw = 0
+        vh = 0
+        onTick = tick
+        onDone = completion
+        lastTime = CACurrentMediaTime()
+        tick(from)
+
+        let timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.step()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func step() {
+        let now = CACurrentMediaTime()
+        var dt = now - lastTime
+        lastTime = now
+        if dt <= 0 { return }
+        dt = min(dt, 1.0 / 30.0)
+
+        // Stiff enough to arrive quickly, damped and clamped so it still
+        // stops on the target instead of bouncing past the notch.
+        let stiffness = 980.0
+        let damping = 68.0
+        integrate(value: &x, velocity: &vx, target: tx, stiffness: stiffness, damping: damping, dt: dt)
+        integrate(value: &y, velocity: &vy, target: ty, stiffness: stiffness, damping: damping, dt: dt)
+        integrate(value: &w, velocity: &vw, target: tw, stiffness: stiffness, damping: damping, dt: dt)
+        integrate(value: &h, velocity: &vh, target: th, stiffness: stiffness, damping: damping, dt: dt)
+
+        onTick?(NSRect(x: x, y: y, width: max(1, w), height: max(1, h)))
+
+        let settled =
+            abs(x - tx) < 2 && abs(y - ty) < 2 &&
+            abs(w - tw) < 2 && abs(h - th) < 2 &&
+            abs(vx) < 80 && abs(vy) < 80 && abs(vw) < 80 && abs(vh) < 80
+        guard settled else { return }
+
+        let done = onDone
+        let tick = onTick
+        cancel()
+        tick?(NSRect(x: tx, y: ty, width: tw, height: th))
+        done?()
+    }
+
+    private func integrate(
+        value: inout Double,
+        velocity: inout Double,
+        target: Double,
+        stiffness: Double,
+        damping: Double,
+        dt: Double
+    ) {
+        let previous = value
+        let accel = -stiffness * (value - target) - damping * velocity
+        velocity += accel * dt
+        value += velocity * dt
+        if (previous - target) * (value - target) < 0 {
+            value = target
+            velocity = 0
+        }
+    }
+}

@@ -13,6 +13,7 @@
 		16AB6EDA03F0FECB5EAD7F6F /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 054A0D97A74AB41E3B591CEF /* TerminalSession.swift */; };
 		1F6A39E35034270E0B8EAE08 /* CommandServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF994ACA76D8D3B744F67FF8 /* CommandServer.swift */; };
 		2D16DD192D443A4FD1632521 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 17F9323B1028FF4473748EB0 /* Assets.xcassets */; };
+		4A6FFC76E1BA149D06777435 /* TapColorDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */; };
 		4FA6709E7F3751BC3445780A /* kick in Resources */ = {isa = PBXBuildFile; fileRef = C5C92F397F779C05597B1211 /* kick */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		54AFA3D29C015A86BF2C7864 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B77D1554409ADBA133ED19 /* SettingsView.swift */; };
 		54CB9724CDE1174F753E29E1 /* tnt-shell in Resources */ = {isa = PBXBuildFile; fileRef = 7D9C2197CB40CE744AE5CC6D /* tnt-shell */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -22,14 +23,19 @@
 		7E41C83EF462A85262BB1685 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 765C47B5996C96EBB9C578CC /* AppIcon.icns */; };
 		7FCA29019A4E53ABCDD4EFA1 /* TopNotchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9762146F9CDF78E88C588BA6 /* TopNotchApp.swift */; };
 		8025D4390F469F3E9461F3AA /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D44F6A7BBB832FA35F290F40 /* Motion.swift */; };
+		91515AF0F9BA46EC5CFC77A7 /* PromptCopyMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */; };
 		92E7F8F8B0B4C4D785072366 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E752070E97AB9F53D0492B /* AppDelegate.swift */; };
+		96C6E85841F1B807A5C319DD /* FindBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 253A22B9369A6FE659784ABA /* FindBar.swift */; };
 		A90C8AF7A2E5D5E81201E20B /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62CB38456B0672DFBCCCFB9F /* main.swift */; };
 		B49BEB956610F9BA6F7287D2 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1214C828ACD2392CDD13112D /* WorkspaceView.swift */; };
 		BEDE2B8CC43AB7D6689403A4 /* NotchPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F1BCE3FAEA08C889F03C1C7 /* NotchPanelController.swift */; };
 		BFAE688E73B3B9ED2BFFD340 /* CocoaFieldKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 111E179B203A5E0622074591 /* CocoaFieldKeys.swift */; };
 		CB1D3839EEC0511F94819750 /* GlassIconButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5A63B5D61F16CF2D1EC6578 /* GlassIconButton.swift */; };
+		CDA0FFB1985E7E728129296F /* SummonHotkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE70E30C9CBE5256E5789A4E /* SummonHotkey.swift */; };
+		CE28E21EEB93E48DAE25A57C /* CompletionOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732A37E2B9F71E7D04B780C2 /* CompletionOverlay.swift */; };
 		D0E3E5481E5D29257FF9926F /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = 9B0864B5F6F58A79A976193C /* SwiftTerm */; };
 		D17D7E2554549A996E2CFB78 /* focus in Resources */ = {isa = PBXBuildFile; fileRef = 1C784B404D663EDD396B0EBD /* focus */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D34722B3956055B6734EBED5 /* CompletionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6FA27BC0ABD179C3F39C23 /* CompletionEngine.swift */; };
 		D49D32E6B3F674934E55389D /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CCE39E3DEF55701232296D0 /* AppSettings.swift */; };
 		D51AE2AB7F890D62378E76B7 /* IPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789E0AB323279E44F99EBEB0 /* IPC.swift */; };
 		D8C13226F590E5209B3FB689 /* IPC.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789E0AB323279E44F99EBEB0 /* IPC.swift */; };
@@ -87,19 +93,24 @@
 		1CCE39E3DEF55701232296D0 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		1E4F1E3DC920B460874DE591 /* zshrc */ = {isa = PBXFileReference; path = zshrc; sourceTree = "<group>"; };
 		1F1BCE3FAEA08C889F03C1C7 /* NotchPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchPanelController.swift; sourceTree = "<group>"; };
+		253A22B9369A6FE659784ABA /* FindBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindBar.swift; sourceTree = "<group>"; };
 		2BC2ACC9E0C9B5AAE0878806 /* background.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = background.png; sourceTree = "<group>"; };
 		390AE497D80802CE4596B0DD /* kickback */ = {isa = PBXFileReference; includeInIndex = 0; path = kickback; sourceTree = BUILT_PRODUCTS_DIR; };
 		4BFD9A4DAEB110C89A5353BB /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		62CB38456B0672DFBCCCFB9F /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		732A37E2B9F71E7D04B780C2 /* CompletionOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletionOverlay.swift; sourceTree = "<group>"; };
 		742EBFA2E5B334C2DD72DA28 /* TopNotchTerminal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TopNotchTerminal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		765C47B5996C96EBB9C578CC /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		789E0AB323279E44F99EBEB0 /* IPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPC.swift; sourceTree = "<group>"; };
 		7D9C2197CB40CE744AE5CC6D /* tnt-shell */ = {isa = PBXFileReference; includeInIndex = 0; path = "tnt-shell"; sourceTree = BUILT_PRODUCTS_DIR; };
 		830D44C965ECDF7D38F9F60F /* DetachedTerminalWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetachedTerminalWindow.swift; sourceTree = "<group>"; };
+		88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapColorDial.swift; sourceTree = "<group>"; };
+		8E6FA27BC0ABD179C3F39C23 /* CompletionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletionEngine.swift; sourceTree = "<group>"; };
 		8F9980E5970EB7141BBFF1A1 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		920D55117A4360852A3CF617 /* NotchGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchGeometry.swift; sourceTree = "<group>"; };
 		951D226F799634073556D183 /* OverlayToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayToolbar.swift; sourceTree = "<group>"; };
 		9762146F9CDF78E88C588BA6 /* TopNotchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopNotchApp.swift; sourceTree = "<group>"; };
+		9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptCopyMenu.swift; sourceTree = "<group>"; };
 		AB0D22D21001287D0DD3872E /* zshenv */ = {isa = PBXFileReference; path = zshenv; sourceTree = "<group>"; };
 		B5A63B5D61F16CF2D1EC6578 /* GlassIconButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassIconButton.swift; sourceTree = "<group>"; };
 		C5C92F397F779C05597B1211 /* kick */ = {isa = PBXFileReference; includeInIndex = 0; path = kick; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,6 +120,7 @@
 		DA3A58FB2298FFC6F347F777 /* KeyboardSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSelection.swift; sourceTree = "<group>"; };
 		EA1559BA98F5BFFA226E87B0 /* SurfaceRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceRouter.swift; sourceTree = "<group>"; };
 		F9DB6DB3B28CDF3917F579FD /* TabRailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRailView.swift; sourceTree = "<group>"; };
+		FE70E30C9CBE5256E5789A4E /* SummonHotkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SummonHotkey.swift; sourceTree = "<group>"; };
 		FF994ACA76D8D3B744F67FF8 /* CommandServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandServer.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -164,6 +176,7 @@
 			isa = PBXGroup;
 			children = (
 				D4B77D1554409ADBA133ED19 /* SettingsView.swift */,
+				88DEF3CBE56DD8158757EE21 /* TapColorDial.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -173,6 +186,7 @@
 			children = (
 				19E752070E97AB9F53D0492B /* AppDelegate.swift */,
 				1CCE39E3DEF55701232296D0 /* AppSettings.swift */,
+				FE70E30C9CBE5256E5789A4E /* SummonHotkey.swift */,
 				9762146F9CDF78E88C588BA6 /* TopNotchApp.swift */,
 			);
 			path = App;
@@ -181,6 +195,7 @@
 		55724FDE80C32C1D8AD323E2 /* Surface */ = {
 			isa = PBXGroup;
 			children = (
+				253A22B9369A6FE659784ABA /* FindBar.swift */,
 				B5A63B5D61F16CF2D1EC6578 /* GlassIconButton.swift */,
 				951D226F799634073556D183 /* OverlayToolbar.swift */,
 				EA1559BA98F5BFFA226E87B0 /* SurfaceRouter.swift */,
@@ -276,7 +291,10 @@
 			isa = PBXGroup;
 			children = (
 				111E179B203A5E0622074591 /* CocoaFieldKeys.swift */,
+				8E6FA27BC0ABD179C3F39C23 /* CompletionEngine.swift */,
+				732A37E2B9F71E7D04B780C2 /* CompletionOverlay.swift */,
 				DA3A58FB2298FFC6F347F777 /* KeyboardSelection.swift */,
+				9A90AA9E462D8F880DC0F670 /* PromptCopyMenu.swift */,
 				8F9980E5970EB7141BBFF1A1 /* SessionStore.swift */,
 				054A0D97A74AB41E3B591CEF /* TerminalSession.swift */,
 			);
@@ -539,7 +557,10 @@
 				D49D32E6B3F674934E55389D /* AppSettings.swift in Sources */,
 				BFAE688E73B3B9ED2BFFD340 /* CocoaFieldKeys.swift in Sources */,
 				1F6A39E35034270E0B8EAE08 /* CommandServer.swift in Sources */,
+				D34722B3956055B6734EBED5 /* CompletionEngine.swift in Sources */,
+				CE28E21EEB93E48DAE25A57C /* CompletionOverlay.swift in Sources */,
 				D9A22FDA12D997097AD4D9E8 /* DetachedTerminalWindow.swift in Sources */,
+				96C6E85841F1B807A5C319DD /* FindBar.swift in Sources */,
 				CB1D3839EEC0511F94819750 /* GlassIconButton.swift in Sources */,
 				D51AE2AB7F890D62378E76B7 /* IPC.swift in Sources */,
 				DF8D3B4E401B9148159DE659 /* KeyboardSelection.swift in Sources */,
@@ -547,10 +568,13 @@
 				6F34C463E87C0EA4EFDAD453 /* NotchGeometry.swift in Sources */,
 				BEDE2B8CC43AB7D6689403A4 /* NotchPanelController.swift in Sources */,
 				E6BB7425813AEDA581C34176 /* OverlayToolbar.swift in Sources */,
+				91515AF0F9BA46EC5CFC77A7 /* PromptCopyMenu.swift in Sources */,
 				F91AE97C3BCEC472AD4D59E9 /* SessionStore.swift in Sources */,
 				54AFA3D29C015A86BF2C7864 /* SettingsView.swift in Sources */,
+				CDA0FFB1985E7E728129296F /* SummonHotkey.swift in Sources */,
 				F0FAE258D66351E2C3F1C8B1 /* SurfaceRouter.swift in Sources */,
 				707CDFD7A675B2B0B6AACE1C /* TabRailView.swift in Sources */,
+				4A6FFC76E1BA149D06777435 /* TapColorDial.swift in Sources */,
 				16AB6EDA03F0FECB5EAD7F6F /* TerminalSession.swift in Sources */,
 				7FCA29019A4E53ABCDD4EFA1 /* TopNotchApp.swift in Sources */,
 				B49BEB956610F9BA6F7287D2 /* WorkspaceView.swift in Sources */,
@@ -695,7 +719,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -710,7 +734,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.topnotch.terminal;
 				PRODUCT_NAME = "TopNotch Terminal";
 				SDKROOT = macosx;
@@ -919,7 +943,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
@@ -934,7 +958,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.topnotch.terminal;
 				PRODUCT_NAME = "TopNotch Terminal";
 				SDKROOT = macosx;

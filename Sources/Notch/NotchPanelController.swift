@@ -21,10 +21,10 @@ final class NotchPanel: NSPanel {
 
     private static func shouldRefocusTerminal(after hit: NSView?) -> Bool {
         guard let hit else { return true }
-        if hit is NSControl { return false }
+        if hit is NSControl || hit is ResizeGrip { return false }
         var view: NSView? = hit
         while let current = view {
-            if current is TabRailView || current is OverlayToolbar { return false }
+            if current is TabRailView || current is OverlayToolbar || current is ResizeGrip || current is FindBar { return false }
             view = current.superview
         }
         return true
@@ -169,6 +169,10 @@ final class NotchChromeView: NSView {
     private let busyLeftEar = BusyEarSlabView(side: .left)
     private let busyRightEar = BusyEarSlabView(side: .right)
     private var busyEarsScreen: (left: NSRect, right: NSRect)?
+    private let islandLabel = IslandLabel(labelWithString: "")
+    private let resizeGrip = ResizeGrip()
+
+    var onResize: ((_ deltaDown: CGFloat, _ ended: Bool) -> Void)?
 
     var showsChrome = false {
         didSet { applyVisibility() }
@@ -193,6 +197,20 @@ final class NotchChromeView: NSView {
 
     private let spring = RectSpring()
     private var drivingCardFrame = false
+    /// While set, the card is imitating the detached window: this workspace
+    /// rect, a window corner radius, and no toolbar. Nil is the normal notch.
+    private var morphProgress: CGFloat?
+    private var flightWorkspace: NSRect?
+    /// Insets of the window's content inside the card at the start of kickback.
+    /// Blended toward the notch insets so the terminal settles while the card moves.
+    private var morphStartInsets: NSEdgeInsets?
+    /// The live grid stays this size during kickback. A picture of it moves instead.
+    private var morphFrozenHolder: NSRect?
+    private var flightPicture: FlightPicture?
+    private var washing = false
+    /// Fraction 0 is the black notch. Fraction 1 is the settled theme. `settled` recaches the shadow.
+    var onWash: ((CGFloat, Bool) -> Void)?
+    var isDriving: Bool { drivingCardFrame }
     /// Expanded workspace size. The card clips this during the spring — never
     /// shrink the holder to the live card or SwiftTerm will WINCH every frame
     /// and zsh will reprint the prompt as a staircase.
@@ -239,10 +257,25 @@ final class NotchChromeView: NSView {
 
         toolbar.isHidden = true
         workspaceHolder.isHidden = true
+        islandLabel.isHidden = true
+        islandLabel.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        islandLabel.textColor = NSColor.white.withAlphaComponent(0.86)
+        islandLabel.alignment = .center
+        islandLabel.lineBreakMode = .byTruncatingTail
+        islandLabel.maximumNumberOfLines = 1
+        islandLabel.usesSingleLineMode = true
+        resizeGrip.isHidden = true
+        resizeGrip.onDrag = { [weak self] delta, ended in
+            self?.onResize?(delta, ended)
+        }
         card.addSubview(workspaceHolder)
         card.addSubview(hairline)
+        card.addSubview(islandLabel)
+        card.addSubview(resizeGrip)
         card.addSubview(toolbar)
         toolbar.layer?.zPosition = 10
+        resizeGrip.layer?.zPosition = 11
+        islandLabel.layer?.zPosition = 8
 
         applyVisibility()
         layoutInterior()
@@ -302,7 +335,7 @@ final class NotchChromeView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if showsBusyIsland, !showsChrome {
+        if !showsChrome {
             onMouseDown?()
         } else {
             super.mouseDown(with: event)
@@ -325,7 +358,9 @@ final class NotchChromeView: NSView {
     }
 
     func updateBusyChrome(hint: String?) {
-        busyRightEar.setHint(hint)
+        if let hint {
+            busyRightEar.setHint(hint)
+        }
         busyLeftEar.setPulsing(showsBusyIsland)
     }
 
@@ -351,6 +386,10 @@ final class NotchChromeView: NSView {
             self.workspaceHolder.alphaValue = reveal
             self.toolbar.alphaValue = reveal
             self.hairline.alphaValue = reveal
+            // Stay black while the card is still the notch, then catch the theme
+            // as the body opens. Collapse runs the same curve backward.
+            let colorT = min(1, max(0, (progress - 0.08) / 0.75))
+            self.onWash?(colorT, false)
         } completion: { [weak self] in
             guard let self else { return }
             self.drivingCardFrame = false
@@ -359,6 +398,7 @@ final class NotchChromeView: NSView {
             self.workspaceHolder.alphaValue = 1
             self.toolbar.alphaValue = expanding ? 1 : 0
             self.hairline.alphaValue = expanding ? 1 : 0
+            self.onWash?(expanding ? 1 : 0, true)
             completion?()
         }
     }
@@ -400,15 +440,87 @@ final class NotchChromeView: NSView {
             height: 1
         )
         let inset = ChromeMetrics.contentInset
-        let workspaceFrame = NSRect(
+        let workspaceFrame = flightWorkspace ?? NSRect(
             x: inset,
             y: inset,
             width: stableWorkspaceSize.width,
             height: stableWorkspaceSize.height
         )
-        if workspaceHolder.frame != workspaceFrame {
-            workspaceHolder.frame = workspaceFrame
+        if let morphProgress {
+            let reveal = min(1, max(0, (morphProgress - 0.45) / 0.55))
+            toolbar.alphaValue = reveal
+            hairline.alphaValue = reveal
+            resizeGrip.alphaValue = reveal
+        } else {
+            resizeGrip.alphaValue = 1
         }
+        if morphProgress != nil, flightPicture != nil, let frozen = morphFrozenHolder {
+            workspaceHolder.alphaValue = 0
+            if workspaceHolder.frame != frozen {
+                workspaceHolder.frame = frozen
+            }
+            if let flightPicture, let flightWorkspace {
+                flightPicture.frame = flightWorkspace
+                flightPicture.needsDisplay = true
+            }
+        } else if morphProgress != nil, let flightWorkspace, workspaceHolder.frame != flightWorkspace {
+            workspaceHolder.alphaValue = 1
+            workspaceHolder.frame = flightWorkspace
+            workspaceHolder.layoutSubtreeIfNeeded()
+        } else if workspaceHolder.frame != workspaceFrame {
+            workspaceHolder.alphaValue = 1
+            workspaceHolder.frame = workspaceFrame
+            workspaceHolder.layoutSubtreeIfNeeded()
+        }
+        let gripWidth: CGFloat = 72
+        let gripHeight: CGFloat = 18
+        resizeGrip.frame = NSRect(
+            x: ((card.bounds.width - gripWidth) / 2).rounded(),
+            y: 2,
+            width: gripWidth,
+            height: gripHeight
+        )
+        let labelHeight: CGFloat = 16
+        islandLabel.frame = NSRect(
+            x: 16,
+            y: 4,
+            width: max(0, card.bounds.width - 32),
+            height: labelHeight
+        )
+    }
+
+    func applyWash(_ wash: TerminalPalette, settled: Bool) {
+        washing = !settled
+        let background = wash.background.cgColor
+        card.layer?.backgroundColor = background
+        bloom.layer?.backgroundColor = background
+        shadowCaster.layer?.backgroundColor = background
+        workspaceHolder.layer?.backgroundColor = background
+        let light = wash.isLight
+        let line = (light ? NSColor.black : NSColor.white).withAlphaComponent(light ? 0.12 : 0.14)
+        card.layer?.borderColor = line.cgColor
+        hairline.layer?.backgroundColor = line.withAlphaComponent(light ? 0.10 : 0.12).cgColor
+        islandLabel.textColor = wash.foreground.withAlphaComponent(0.86)
+        resizeGrip.ink = wash.foreground.withAlphaComponent(0.4)
+        toolbar.applyWash(wash)
+        let appearance = NSAppearance(named: light ? .aqua : .darkAqua)
+        if card.appearance?.name != appearance?.name {
+            card.appearance = appearance
+        }
+        if settled {
+            applyShape()
+        }
+    }
+
+    func setBusyCommand(_ text: String?) {
+        islandLabel.isHidden = true
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else {
+            busyRightEar.setHint(nil)
+            return
+        }
+        let compact = trimmed.count > 8 ? String(trimmed.prefix(7)) + "…" : trimmed
+        busyRightEar.setHint(compact)
     }
 
     private func currentCardFrame() -> NSRect {
@@ -445,11 +557,102 @@ final class NotchChromeView: NSView {
         busyRightEar.syncLayout()
     }
 
+    var isWindowMorphing: Bool { morphProgress != nil }
+
+    /// `progress` 0 is the detached window. 1 is the notch card.
+    /// `cardSize` is the card that currently covers the window.
+    /// `image` is a still of the terminal. It rides in the card so the live grid is not resized mid-flight.
+    func beginWindowMorph(workspaceInCard: NSRect, cardSize: NSSize, image: NSImage?) {
+        morphProgress = 0
+        let from = workspaceInCard
+        morphStartInsets = NSEdgeInsets(
+            top: max(0, cardSize.height - from.maxY),
+            left: max(0, from.minX),
+            bottom: max(0, from.minY),
+            right: max(0, cardSize.width - from.maxX)
+        )
+        flightWorkspace = workspaceFrame(progress: 0, cardSize: cardSize)
+        morphFrozenHolder = flightWorkspace
+        workspaceHolder.alphaValue = image == nil ? 1 : 0
+        toolbar.alphaValue = 0
+        hairline.alphaValue = 0
+        flightPicture?.removeFromSuperview()
+        if let image, let frame = flightWorkspace {
+            let picture = FlightPicture(frame: frame)
+            picture.image = image
+            picture.fill = workspaceHolder.layer?.backgroundColor
+            card.addSubview(picture, positioned: .above, relativeTo: workspaceHolder)
+            flightPicture = picture
+        }
+        applyShape()
+    }
+
+    func setWindowMorph(_ progress: CGFloat, cardSize: NSSize) {
+        morphProgress = min(1, max(0, progress))
+        flightWorkspace = workspaceFrame(progress: morphProgress ?? 1, cardSize: cardSize)
+        applyShape()
+        layoutInterior()
+    }
+
+    func endWindowMorph() {
+        let picture = flightPicture
+        flightPicture = nil
+        morphProgress = nil
+        morphStartInsets = nil
+        morphFrozenHolder = nil
+        flightWorkspace = nil
+        workspaceHolder.alphaValue = 1
+        toolbar.alphaValue = 1
+        hairline.alphaValue = 1
+        resizeGrip.alphaValue = 1
+        applyShape()
+        needsLayout = true
+        guard let picture else { return }
+        // The live grid is already in the slot underneath. Fade the still off of it.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            picture.animator().alphaValue = 0
+        } completionHandler: {
+            picture.removeFromSuperview()
+        }
+    }
+
+    /// Window content insets at 0, notch insets at 1, applied to the live card.
+    private func workspaceFrame(progress: CGFloat, cardSize: NSSize) -> NSRect {
+        let inset = ChromeMetrics.contentInset
+        let endTop = ChromeMetrics.toolbarHeight + 4
+        let start = morphStartInsets ?? NSEdgeInsets(top: endTop, left: inset, bottom: inset, right: inset)
+        let t = min(1, max(0, progress))
+        let top = start.top + (endTop - start.top) * t
+        let left = start.left + (inset - start.left) * t
+        let bottom = start.bottom + (inset - start.bottom) * t
+        let right = start.right + (inset - start.right) * t
+        return NSRect(
+            x: left,
+            y: bottom,
+            width: max(1, cardSize.width - left - right),
+            height: max(1, cardSize.height - top - bottom)
+        )
+    }
+
     private func applyShape() {
-        let radius = showsChrome ? ChromeMetrics.bottomRadius : (showsBusyIsland ? 16 : 0)
-        let corners: CACornerMask = showsChrome
-            ? [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        let radius: CGFloat
+        let corners: CACornerMask
+        if let morphProgress {
+            radius = 10 + (ChromeMetrics.bottomRadius - 10) * morphProgress
+            corners = morphProgress > 0.92
+                ? [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        } else if showsChrome {
+            radius = ChromeMetrics.bottomRadius
+            corners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        } else if showsBusyIsland {
+            radius = 0
+            corners = []
+        } else {
+            radius = 0
+            corners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        }
 
         for view in [card, shadowCaster, bloom] {
             view.layer?.cornerRadius = radius
@@ -458,42 +661,31 @@ final class NotchChromeView: NSView {
         }
 
         if showsChrome {
+            let t = morphProgress ?? 1
             applyShadow(
                 on: bloom,
-                opacity: 0.32,
-                radius: 56,
-                offset: CGSize(width: 0, height: -18),
+                opacity: Float(0.18 + 0.14 * t),
+                radius: 12 + 44 * t,
+                offset: CGSize(width: 0, height: -4 - 14 * t),
                 pathRadius: radius
             )
             applyShadow(
                 on: shadowCaster,
-                opacity: 0.55,
-                radius: 22,
-                offset: CGSize(width: 0, height: -8),
+                opacity: Float(0.25 + 0.30 * t),
+                radius: 6 + 16 * t,
+                offset: CGSize(width: 0, height: -2 - 6 * t),
                 pathRadius: radius
             )
         } else if showsBusyIsland {
-            applyShadow(
-                on: bloom,
-                opacity: 0.18,
-                radius: 20,
-                offset: CGSize(width: 0, height: -6),
-                pathRadius: radius
-            )
-            applyShadow(
-                on: shadowCaster,
-                opacity: 0.32,
-                radius: 10,
-                offset: CGSize(width: 0, height: -3),
-                pathRadius: radius
-            )
+            clearShadow(on: bloom)
+            clearShadow(on: shadowCaster)
         } else {
             clearShadow(on: bloom)
             clearShadow(on: shadowCaster)
         }
         // The shadow hosts are solid shapes behind the card. Cache them once
         // the spring settles so a caret blink does not re-blur a 56pt shadow.
-        let cache = !drivingCardFrame && (showsChrome || showsBusyIsland)
+        let cache = !drivingCardFrame && !washing && (showsChrome || showsBusyIsland)
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         for view in [bloom, shadowCaster] {
             guard let layer = view.layer, layer.shouldRasterize != cache else { continue }
@@ -558,6 +750,8 @@ final class NotchChromeView: NSView {
         toolbar.isHidden = !showsChrome
         hairline.isHidden = !showsChrome
         workspaceHolder.isHidden = !showsChrome
+        resizeGrip.isHidden = !showsChrome
+        islandLabel.isHidden = true
         if showsChrome, !drivingCardFrame {
             toolbar.alphaValue = 1
             hairline.alphaValue = 1
@@ -574,7 +768,7 @@ final class NotchPanelController: NSObject {
     let chrome = NotchChromeView()
     var onHoverEnter: (() -> Void)?
     var onHoverExit: (() -> Void)?
-    var onBusyClick: (() -> Void)?
+    var onNotchClick: (() -> Void)?
     var onMotionSettled: (() -> Void)?
     var onUserInteract: (() -> Void)? {
         get { panel.onUserInteract }
@@ -611,7 +805,7 @@ final class NotchPanelController: NSObject {
         chrome.postsFrameChangedNotifications = true
         chrome.onHoverEnter = { [weak self] in self?.scheduleEnter() }
         chrome.onHoverExit = { [weak self] in self?.scheduleExit() }
-        chrome.onMouseDown = { [weak self] in self?.onBusyClick?() }
+        chrome.onMouseDown = { [weak self] in self?.onNotchClick?() }
         installTracking()
     }
 
@@ -657,6 +851,9 @@ final class NotchPanelController: NSObject {
         let continuing = chrome.showsChrome
         let live = chrome.cardFrame
         chrome.pinWorkspace(toCardSize: NotchChromeView.cardSize(forPanel: frame))
+        if !continuing {
+            chrome.onWash?(0, false)
+        }
         chrome.prepareDriven()
         chrome.showsBusyIsland = false
         chrome.showsChrome = true
@@ -670,6 +867,7 @@ final class NotchPanelController: NSObject {
             chrome.animateCard(from: from, to: dest, expanding: true)
         } else {
             chrome.resetMotion()
+            chrome.onWash?(1, true)
             chrome.needsLayout = true
         }
         installTracking()
@@ -700,6 +898,7 @@ final class NotchPanelController: NSObject {
             self.panel.setFrame(frame, display: true)
             self.chrome.layoutSubtreeIfNeeded()
             self.installTracking()
+            self.chrome.onWash?(0, true)
             self.onMotionSettled?()
         }
         guard animated, chrome.showsChrome else {
@@ -741,14 +940,29 @@ final class NotchPanelController: NSObject {
     }
 
     func keepExpanded(at frame: NSRect) {
+        resizeExpanded(to: frame, commitWorkspace: true)
+    }
+
+    /// `commitWorkspace` sends one WINCH. Leave it false while a drag is in
+    /// progress so the shell does not reprint on every mouse move.
+    func resizeExpanded(to frame: NSRect, commitWorkspace: Bool, display: Bool = true) {
         chrome.showsBusyIsland = false
         chrome.showsChrome = true
-        chrome.pinWorkspace(toCardSize: NotchChromeView.cardSize(forPanel: frame))
+        if commitWorkspace {
+            chrome.pinWorkspace(toCardSize: NotchChromeView.cardSize(forPanel: frame))
+        }
         if panel.frame != frame {
-            panel.setFrame(frame, display: true)
+            panel.setFrame(frame, display: display)
             chrome.layoutSubtreeIfNeeded()
             installTracking()
+        } else if commitWorkspace {
+            chrome.layoutSubtreeIfNeeded()
         }
+    }
+
+    func liveCardScreenFrame() -> NSRect {
+        let inWindow = chrome.convert(chrome.cardFrame, to: nil)
+        return panel.convertToScreen(inWindow)
     }
 
     func orderFront() {
@@ -778,8 +992,14 @@ final class NotchPanelController: NSObject {
         trackingHost = host
     }
 
+    func cancelPendingHoverOpen() {
+        enterWork?.cancel()
+        enterWork = nil
+    }
+
     private func scheduleEnter() {
         exitWork?.cancel()
+        guard AppSettings.shared.hoverOpens else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.onHoverEnter?()
         }
@@ -796,5 +1016,86 @@ final class NotchPanelController: NSObject {
         exitWork?.cancel()
         exitWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + AppSettings.shared.leaveDelay, execute: work)
+    }
+}
+
+/// A still of the window's terminal. Drawn at the slot's width, glued to the bottom, clipped on top.
+@MainActor
+private final class FlightPicture: NSView {
+    var image: NSImage?
+    var fill: CGColor? {
+        didSet { layer?.backgroundColor = fill }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        clipsToBounds = true
+        layer?.masksToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let image, image.size.width > 0 else { return }
+        let scale = bounds.width / image.size.width
+        let height = image.size.height * scale
+        image.draw(
+            in: NSRect(x: 0, y: 0, width: bounds.width, height: height),
+            from: NSRect(origin: .zero, size: image.size),
+            operation: .sourceOver,
+            fraction: 1,
+            respectFlipped: false,
+            hints: [.interpolation: NSImageInterpolation.medium]
+        )
+    }
+}
+
+@MainActor
+private final class IslandLabel: NSTextField {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+@MainActor
+private final class ResizeGrip: NSView {
+    var onDrag: ((_ deltaDown: CGFloat, _ ended: Bool) -> Void)?
+    var ink = NSColor.white.withAlphaComponent(0.4) {
+        didSet { needsDisplay = true }
+    }
+    private var startY: CGFloat = 0
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .resizeUpDown)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let pill = NSRect(
+            x: ((bounds.width - 36) / 2).rounded(),
+            y: ((bounds.height - 4) / 2).rounded(),
+            width: 36,
+            height: 4
+        )
+        ink.setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 2, yRadius: 2).fill()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        startY = NSEvent.mouseLocation.y
+        onDrag?(0, false)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        onDrag?(startY - NSEvent.mouseLocation.y, false)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onDrag?(startY - NSEvent.mouseLocation.y, true)
     }
 }

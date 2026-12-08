@@ -27,7 +27,7 @@ Other useful targets:
 | `make generate` | Run `xcodegen generate` only |
 | `make build` | Generate + Debug `xcodebuild` |
 | `make release` | Generate + Release build |
-| `make dmg` | Release build and package `dist/TopNotchTerminal-0.1.0.dmg` |
+| `make dmg` | Release build and package `dist/TopNotchTerminal-0.2.3.dmg` |
 
 If `xcodebuild` complains about the Metal toolchain, follow the steps in [README.md](README.md#build-from-source).
 
@@ -47,7 +47,9 @@ There is no automated test target today. Please manually exercise hover open/clo
 4. Open a pull request against `main` and fill out the PR template.
 5. Ensure **CI** passes (Debug build on macOS).
 
-Maintainers may suggest edits or merge when the change looks good and the build is green.
+### How changes land
+
+Anyone can open a pull request against `main`. [@rhagerty32](https://github.com/rhagerty32) reviews it and is the only person who merges to `main`, once CI is green.
 
 ## Code style
 
