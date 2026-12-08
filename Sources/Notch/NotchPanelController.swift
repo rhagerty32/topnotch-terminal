@@ -39,11 +39,12 @@ final class BusyEarSlabView: NSView {
     }
 
     let side: Side
-    private let bloom = NSView(frame: .zero)
-    private let shadowCaster = NSView(frame: .zero)
     private let slab = NSView(frame: .zero)
     private let statusDot = NSView(frame: .zero)
     private let hintLabel = NSTextField(labelWithString: "")
+    private let slabMask = CAShapeLayer()
+    private let outline = CAShapeLayer()
+    private var silhouette = CGPath(rect: .zero, transform: nil)
 
     init(side: Side) {
         self.side = side
@@ -51,55 +52,65 @@ final class BusyEarSlabView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
 
-        for host in [bloom, shadowCaster] {
-            host.wantsLayer = true
-            host.layer?.backgroundColor = NSColor.black.cgColor
-            host.layer?.cornerCurve = .continuous
-            host.layer?.masksToBounds = false
-            addSubview(host)
-        }
-
         slab.wantsLayer = true
         slab.layer?.backgroundColor = NSColor.black.cgColor
-        slab.layer?.cornerCurve = .continuous
         slab.layer?.masksToBounds = true
-        slab.layer?.borderWidth = 0.8
-        slab.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        slab.layer?.mask = slabMask
         addSubview(slab)
+
+        outline.fillColor = nil
+        outline.strokeColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        outline.lineWidth = 1
+        outline.lineJoin = .round
+        // On the masked slab, so the stroke stays inside the black and cannot halo outside it.
+        slab.layer?.addSublayer(outline)
 
         statusDot.wantsLayer = true
         statusDot.isHidden = side != .left
         statusDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
         statusDot.layer?.cornerRadius = 3
-        addSubview(statusDot)
+        slab.addSubview(statusDot)
 
         hintLabel.isHidden = side != .right
         hintLabel.isBordered = false
         hintLabel.isEditable = false
         hintLabel.drawsBackground = false
-        hintLabel.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+        hintLabel.font = BusyEarMetrics.font
         hintLabel.textColor = NSColor(white: 0.82, alpha: 1)
-        hintLabel.alignment = .center
-        addSubview(hintLabel)
+        hintLabel.alignment = .left
+        hintLabel.lineBreakMode = .byClipping
+        hintLabel.maximumNumberOfLines = 1
+        slab.addSubview(hintLabel)
     }
 
     required init?(coder: NSCoder) { nil }
 
     func syncLayout() {
         let b = bounds
-        bloom.frame = b
-        shadowCaster.frame = b
         slab.frame = b
         applyShape()
 
         if side == .left {
-            let d: CGFloat = 6
-            statusDot.frame = NSRect(x: b.width * 0.38 - d / 2, y: b.midY - d / 2, width: d, height: d)
+            let dot: CGFloat = 6
+            // Pinned just outside the housing. The inner pad is the black that tucks under the notch.
+            let fromNotch = (BusyEarMetrics.leftWidth - dot) / 2
+            statusDot.frame = NSRect(
+                x: b.width - BusyEarMetrics.innerPad - fromNotch - dot,
+                y: ((b.height - dot) / 2).rounded(),
+                width: dot,
+                height: dot
+            )
         } else {
-            hintLabel.frame = NSRect(x: b.width * 0.1, y: b.midY - 8, width: b.width * 0.8, height: 16)
+            let pad = BusyEarMetrics.textPad
+            let inner = BusyEarMetrics.innerPad
+            hintLabel.frame = NSRect(
+                x: inner + pad,
+                y: (b.midY - 8).rounded(),
+                width: max(0, b.width - inner - pad * 2 - BusyEarMetrics.reverseRadius),
+                height: 16
+            )
         }
 
-        applyShadow()
     }
 
     func setHint(_ text: String?) {
@@ -126,34 +137,75 @@ final class BusyEarSlabView: NSView {
         statusDot.layer?.add(anim, forKey: "busyPulse")
     }
 
-    private func applyShape() {
-        let radius = ChromeMetrics.busyOuterRadius
-        let corners: CACornerMask = side == .left ? [.layerMinXMaxYCorner] : [.layerMaxXMaxYCorner]
-        for view in [slab, shadowCaster, bloom] {
-            view.layer?.cornerRadius = radius
-            view.layer?.maskedCorners = corners
-        }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard silhouette.contains(point, using: .winding, transform: .identity) else { return nil }
+        return super.hitTest(point)
     }
 
-    private func applyShadow() {
-        let radius = ChromeMetrics.busyOuterRadius
-        let bounds = slab.bounds
-        for (host, opacity, blur, offset) in [
-            (bloom, Float(0.14), CGFloat(14), CGSize(width: 0, height: -3)),
-            (shadowCaster, Float(0.26), CGFloat(7), CGSize(width: 0, height: -2)),
-        ] as [(NSView, Float, CGFloat, CGSize)] {
-            guard let layer = host.layer else { continue }
-            layer.shadowColor = NSColor.black.cgColor
-            layer.shadowOpacity = opacity
-            layer.shadowRadius = blur
-            layer.shadowOffset = offset
-            layer.shadowPath = CGPath(
-                roundedRect: bounds,
-                cornerWidth: radius,
-                cornerHeight: radius,
-                transform: nil
+    private func applyShape() {
+        let path = wingPath(in: bounds)
+        silhouette = path
+        let scale = window?.backingScaleFactor ?? 2
+        slabMask.frame = slab.bounds
+        slabMask.path = path
+        slabMask.contentsScale = scale
+        outline.frame = bounds
+        outline.path = path
+        outline.contentsScale = scale
+    }
+
+    /// Straight inner edge against the notch. Outer bottom is a normal round.
+    /// Outer top is inverted: the wall flares out and curves into the screen edge.
+    private func wingPath(in rect: CGRect) -> CGPath {
+        let x0 = rect.minX
+        let x1 = rect.maxX
+        let y0 = rect.minY
+        let y1 = rect.maxY
+        let room = min(rect.width, rect.height)
+        let q = min(BusyEarMetrics.reverseRadius, room / 2)
+        let r = min(ChromeMetrics.busyOuterRadius, max(0, room - q) / 2)
+        let path = CGMutablePath()
+        if side == .left {
+            path.move(to: CGPoint(x: x1, y: y1))
+            path.addLine(to: CGPoint(x: x0, y: y1))
+            path.addArc(
+                center: CGPoint(x: x0, y: y1 - q),
+                radius: q,
+                startAngle: .pi / 2,
+                endAngle: 0,
+                clockwise: true
             )
+            path.addLine(to: CGPoint(x: x0 + q, y: y0 + r))
+            path.addArc(
+                center: CGPoint(x: x0 + q + r, y: y0 + r),
+                radius: r,
+                startAngle: .pi,
+                endAngle: 3 * .pi / 2,
+                clockwise: false
+            )
+            path.addLine(to: CGPoint(x: x1, y: y0))
+        } else {
+            path.move(to: CGPoint(x: x0, y: y1))
+            path.addLine(to: CGPoint(x: x1, y: y1))
+            path.addArc(
+                center: CGPoint(x: x1, y: y1 - q),
+                radius: q,
+                startAngle: .pi / 2,
+                endAngle: .pi,
+                clockwise: false
+            )
+            path.addLine(to: CGPoint(x: x1 - q, y: y0 + r))
+            path.addArc(
+                center: CGPoint(x: x1 - q - r, y: y0 + r),
+                radius: r,
+                startAngle: 0,
+                endAngle: -.pi / 2,
+                clockwise: true
+            )
+            path.addLine(to: CGPoint(x: x0, y: y0))
         }
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -357,11 +409,9 @@ final class NotchChromeView: NSView {
         needsLayout = true
     }
 
-    func updateBusyChrome(hint: String?) {
-        if let hint {
-            busyRightEar.setHint(hint)
-        }
-        busyLeftEar.setPulsing(showsBusyIsland)
+    func setBusyLabel(_ text: String) {
+        islandLabel.isHidden = true
+        busyRightEar.setHint(text.isEmpty ? nil : text)
     }
 
     func prepareDriven() {
@@ -512,16 +562,6 @@ final class NotchChromeView: NSView {
         }
     }
 
-    func setBusyCommand(_ text: String?) {
-        islandLabel.isHidden = true
-        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty else {
-            busyRightEar.setHint(nil)
-            return
-        }
-        let compact = trimmed.count > 8 ? String(trimmed.prefix(7)) + "…" : trimmed
-        busyRightEar.setHint(compact)
-    }
 
     private func currentCardFrame() -> NSRect {
         if showsChrome {
@@ -780,6 +820,20 @@ final class NotchPanelController: NSObject {
     private var enterWork: DispatchWorkItem?
     private var exitWork: DispatchWorkItem?
     private var motionGeneration = 0
+    private var earClock: Timer?
+    private var earFlightID = 0
+    private var earShownLeft: CGFloat = 0
+    private var earShownRight: CGFloat = 0
+    private var earTargetLeft: CGFloat = 0
+    private var earTargetRight: CGFloat = 0
+    private var earAnchors = EarAnchors(leftMaxX: 0, rightMinX: 0, minY: 0, height: 0)
+
+    private struct EarAnchors: Equatable {
+        var leftMaxX: CGFloat
+        var rightMinX: CGFloat
+        var minY: CGFloat
+        var height: CGFloat
+    }
 
     override init() {
         panel = NotchPanel(
@@ -847,6 +901,7 @@ final class NotchPanelController: NSObject {
     }
 
     func expand(to frame: NSRect, notch: NSRect, animated: Bool) {
+        stopEarFlight()
         motionGeneration += 1
         let continuing = chrome.showsChrome
         let live = chrome.cardFrame
@@ -878,9 +933,9 @@ final class NotchPanelController: NSObject {
         notch: NSRect,
         busy: Bool,
         busyLayout: BusyEarLayout?,
-        hint: String?,
         animated: Bool
     ) {
+        stopEarFlight()
         motionGeneration += 1
         let generation = motionGeneration
         let dest = chrome.restingCardFrame
@@ -891,12 +946,12 @@ final class NotchPanelController: NSObject {
             self.chrome.resetMotion()
             self.chrome.showsChrome = false
             if busy, let busyLayout {
-                self.chrome.setBusyEarLayout(busyLayout)
-                self.chrome.updateBusyChrome(hint: hint)
+                self.showBusyIsland(layout: busyLayout, animated: animated)
+            } else {
+                self.chrome.showsBusyIsland = false
+                self.panel.setFrame(frame, display: true)
+                self.chrome.layoutSubtreeIfNeeded()
             }
-            self.chrome.showsBusyIsland = busy
-            self.panel.setFrame(frame, display: true)
-            self.chrome.layoutSubtreeIfNeeded()
             self.installTracking()
             self.chrome.onWash?(0, true)
             self.onMotionSettled?()
@@ -914,24 +969,59 @@ final class NotchPanelController: NSObject {
         return NSRect(x: dest.midX - w / 2, y: dest.maxY - h, width: w, height: h)
     }
 
-    func showBusyIsland(layout: BusyEarLayout, hint: String?, animated: Bool) {
-        chrome.resetMotion()
-        chrome.showsChrome = false
-        chrome.setBusyEarLayout(layout)
-        chrome.updateBusyChrome(hint: hint)
-        chrome.showsBusyIsland = true
-        Motion.run(animated: animated, expanding: true, duration: 0.42) {
-            self.panel.animator().setFrame(layout.panel, display: true)
-        } completion: { [weak self] in
-            self?.chrome.layoutSubtreeIfNeeded()
-            self?.installTracking()
+    /// Shows the ears. A later call with a different width eases from the live size instead of jumping.
+    func showBusyIsland(layout: BusyEarLayout, animated: Bool) {
+        let toLeft = layout.leftEar.width
+        let toRight = layout.rightEar.width
+        let nextAnchors = EarAnchors(
+            leftMaxX: layout.leftEar.maxX,
+            rightMinX: layout.rightEar.minX,
+            minY: layout.leftEar.minY,
+            height: layout.leftEar.height
+        )
+        let sameSize = chrome.showsBusyIsland
+            && abs(earTargetLeft - toLeft) < 0.5
+            && abs(earTargetRight - toRight) < 0.5
+        if sameSize, nextAnchors == earAnchors {
+            return
         }
-        panel.setFrame(layout.panel, display: true)
-        chrome.layoutSubtreeIfNeeded()
+        earAnchors = nextAnchors
+        earTargetLeft = toLeft
+        earTargetRight = toRight
+        if sameSize {
+            placeEars(left: earShownLeft, right: earShownRight)
+            installTracking()
+            return
+        }
+
+        let appearing = !chrome.showsBusyIsland
+        if appearing {
+            chrome.resetMotion()
+            // Start flush with the housing. The rest of the wing eases outward.
+            earShownLeft = min(BusyEarMetrics.innerPad, toLeft)
+            earShownRight = min(BusyEarMetrics.innerPad, toRight)
+        }
+        chrome.showsChrome = false
+        // Land the starting frame before the ears become visible, so a stale full-width layout cannot flash.
+        placeEars(left: earShownLeft, right: earShownRight)
+        chrome.showsBusyIsland = true
+
+        let reduce = !animated || AppSettings.shared.reduceMotion
+        let arrived = abs(earShownLeft - toLeft) < 0.5 && abs(earShownRight - toRight) < 0.5
+        if reduce || arrived {
+            stopEarFlight()
+            earShownLeft = toLeft
+            earShownRight = toRight
+            placeEars(left: toLeft, right: toRight)
+            installTracking()
+            return
+        }
+        startEarFlight()
         installTracking()
     }
 
     func hideAll(at frame: NSRect) {
+        stopEarFlight()
         chrome.resetMotion()
         chrome.showsChrome = false
         chrome.showsBusyIsland = false
@@ -946,6 +1036,7 @@ final class NotchPanelController: NSObject {
     /// `commitWorkspace` sends one WINCH. Leave it false while a drag is in
     /// progress so the shell does not reprint on every mouse move.
     func resizeExpanded(to frame: NSRect, commitWorkspace: Bool, display: Bool = true) {
+        stopEarFlight()
         chrome.showsBusyIsland = false
         chrome.showsChrome = true
         if commitWorkspace {
@@ -971,6 +1062,96 @@ final class NotchPanelController: NSObject {
 
     func orderOut() {
         panel.orderOut(nil)
+    }
+
+    private func placeEars(left: CGFloat, right: CGFloat) {
+        let layout = earLayout(left: left, right: right)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        chrome.setBusyEarLayout(layout)
+        if panel.frame != layout.panel {
+            panel.setFrame(layout.panel, display: false)
+        }
+        chrome.layoutSubtreeIfNeeded()
+        CATransaction.commit()
+        panel.displayIfNeeded()
+    }
+
+    private func earLayout(left: CGFloat, right: CGFloat) -> BusyEarLayout {
+        let leftW = max(0, left)
+        let rightW = max(0, right)
+        let leftRect = NSRect(
+            x: earAnchors.leftMaxX - leftW,
+            y: earAnchors.minY,
+            width: leftW,
+            height: earAnchors.height
+        )
+        let rightRect = NSRect(
+            x: earAnchors.rightMinX,
+            y: earAnchors.minY,
+            width: rightW,
+            height: earAnchors.height
+        )
+        return BusyEarLayout(leftEar: leftRect, rightEar: rightRect, panel: leftRect.union(rightRect))
+    }
+
+    private func startEarFlight() {
+        earClock?.invalidate()
+        earClock = nil
+        earFlightID += 1
+        let id = earFlightID
+        let fromLeft = earShownLeft
+        let fromRight = earShownRight
+        let toLeft = earTargetLeft
+        let toRight = earTargetRight
+        let began = CACurrentMediaTime()
+        let duration = 0.46
+        placeEars(left: fromLeft, right: fromRight)
+        let clock = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] timer in
+            let stop = MainActor.assumeIsolated { () -> Bool in
+                guard let self, self.earFlightID == id else { return true }
+                return self.stepEarFlight(
+                    began: began,
+                    duration: duration,
+                    fromLeft: fromLeft,
+                    fromRight: fromRight,
+                    toLeft: toLeft,
+                    toRight: toRight
+                )
+            }
+            if stop { timer.invalidate() }
+        }
+        RunLoop.main.add(clock, forMode: .common)
+        earClock = clock
+    }
+
+    /// Ease-out so a width change leaves immediately and settles softly on the label.
+    private func stepEarFlight(
+        began: CFTimeInterval,
+        duration: CFTimeInterval,
+        fromLeft: CGFloat,
+        fromRight: CGFloat,
+        toLeft: CGFloat,
+        toRight: CGFloat
+    ) -> Bool {
+        let raw = min(1, max(0, (CACurrentMediaTime() - began) / duration))
+        let t = CGFloat(1 - pow(1 - raw, 3))
+        earShownLeft = fromLeft + (toLeft - fromLeft) * t
+        earShownRight = fromRight + (toRight - fromRight) * t
+        placeEars(left: earShownLeft, right: earShownRight)
+        guard raw >= 1 else { return false }
+        earShownLeft = toLeft
+        earShownRight = toRight
+        placeEars(left: toLeft, right: toRight)
+        earClock = nil
+        installTracking()
+        return true
+    }
+
+    private func stopEarFlight() {
+        earFlightID += 1
+        earClock?.invalidate()
+        earClock = nil
     }
 
     private func installTracking() {

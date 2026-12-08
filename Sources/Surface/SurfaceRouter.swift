@@ -471,13 +471,12 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
                 releaseActivation()
             }
             if closing {
-                let busyLayout = busy ? geometry.busyEarLayout() : nil
+                let busyLayout = busy ? currentBusyLayout() : nil
                 notch.collapse(
-                    to: busyLayout?.panel ?? geometry.hitTarget(),
+                    to: geometry.hitTarget(),
                     notch: geometry.notch,
                     busy: busy,
                     busyLayout: busyLayout,
-                    hint: store.busyEarHint,
                     animated: true
                 )
                 notch.orderFront()
@@ -551,8 +550,8 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
     }
 
     private func presentBusyIsland(animated: Bool) {
-        let layout = geometry.busyEarLayout()
-        notch.showBusyIsland(layout: layout, hint: store.busyEarHint, animated: animated)
+        syncBusyEarChrome()
+        notch.showBusyIsland(layout: currentBusyLayout(), animated: animated)
     }
 
     /// While nothing is running, the panel is offscreen. A tolerant timer
@@ -882,14 +881,23 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         return cwd
     }
 
-    private func syncBusyEarChrome() {
+    private func islandLabelText() -> String {
         if AppSettings.shared.showCommandOnIsland, let command = store.busyCommand {
-            notch.chrome.setBusyCommand(command)
-            notch.chrome.updateBusyChrome(hint: nil)
-        } else {
-            notch.chrome.setBusyCommand(nil)
-            notch.chrome.updateBusyChrome(hint: store.busyEarHint)
+            let compact = BusyEarMetrics.compact(command)
+            if !compact.isEmpty { return compact }
         }
+        return store.busyEarHint ?? ""
+    }
+
+    private func currentBusyLayout() -> BusyEarLayout {
+        geometry.busyEarLayout(
+            leftWidth: BusyEarMetrics.leftWidth,
+            rightWidth: BusyEarMetrics.rightWidth(for: islandLabelText())
+        )
+    }
+
+    private func syncBusyEarChrome() {
+        notch.chrome.setBusyLabel(islandLabelText())
     }
 
     private func busyAccessibilityLabel(busy: Bool) -> String? {
@@ -927,7 +935,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         case .windowed:
             syncBusyEarChrome()
             if store.isAnyBusy {
-                notch.showBusyIsland(at: geometry.busyIsland(), animated: false)
+                presentBusyIsland(animated: true)
             }
             if !notch.chrome.isDriving {
                 morphWash(to: AppSettings.shared.palette.washed(fraction: 1))

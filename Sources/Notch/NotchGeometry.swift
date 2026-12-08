@@ -11,7 +11,6 @@ enum ChromeMetrics {
     static let tabMinWidth: CGFloat = 88
     static let tabMaxWidth: CGFloat = 168
     static let bottomRadius: CGFloat = 30
-    static let busyExtra: CGFloat = 28
     static let busyOuterRadius: CGFloat = 8
     static let hitSlop: CGFloat = 4
     static let contentInset: CGFloat = 10
@@ -26,6 +25,37 @@ struct BusyEarLayout: Equatable {
     var panel: NSRect
 }
 
+/// How wide the menu-bar ears are. They hug the dot and the label, with a little air past the glyphs.
+enum BusyEarMetrics {
+    static var font: NSFont {
+        NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+    }
+    static let textPad: CGFloat = 12
+    static let minWidth: CGFloat = 28
+    /// Left ear holds only the status dot.
+    static let leftWidth: CGFloat = 28
+    /// Extra black on the notch side of each wing, so the slab meets the housing instead of leaving a wallpaper gap.
+    static let innerPad: CGFloat = 18
+    /// Inverted corner where the outer top blends into the screen edge, matching the notch.
+    static let reverseRadius: CGFloat = 7
+    /// The housing ends a couple of pixels above the menu-bar rect. Trim that so the wings match.
+    static let heightTrimPixels: CGFloat = 2
+    static let maxCharacters = 8
+
+    static func compact(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > maxCharacters else { return trimmed }
+        return String(trimmed.prefix(maxCharacters - 1)) + "…"
+    }
+
+    static func rightWidth(for text: String) -> CGFloat {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return minWidth }
+        let measured = ceil((trimmed as NSString).size(withAttributes: [.font: font]).width)
+        return max(minWidth, measured + textPad * 2 + 2)
+    }
+}
+
 struct NotchGeometry: Equatable {
     var screen: NSScreen
     var notch: NSRect
@@ -38,25 +68,21 @@ struct NotchGeometry: Equatable {
             .offsetBy(dx: 0, dy: -ChromeMetrics.hitSlop / 2)
     }
 
-    /// Screen-space union of widened menu-bar ears. The camera void between
-    /// ears stays transparent inside this frame — nothing is drawn there.
-    func busyEarLayout() -> BusyEarLayout {
-        let screenFrame = screen.frame
-        let extra = ChromeMetrics.busyExtra
-        let y = notch.minY
-        let h = notch.height
-
-        let naturalLeft = max(0, notch.minX - screenFrame.minX)
-        let naturalRight = max(0, screenFrame.maxX - notch.maxX)
-        let leftX = max(screenFrame.minX, notch.minX - naturalLeft - extra)
-        let left = NSRect(x: leftX, y: y, width: notch.minX - leftX, height: h)
-        let rightW = min(naturalRight + extra, screenFrame.maxX - notch.maxX)
-        let right = NSRect(x: notch.maxX, y: y, width: rightW, height: h)
+    /// Ears sit against the notch and extend only `leftWidth` / `rightWidth` outward.
+    /// `innerPad` reaches back under the housing so the curved notch does not leave a gap.
+    /// The panel is their union, so the camera gap stays inside the window and the rest of the menu bar does not.
+    func busyEarLayout(leftWidth: CGFloat, rightWidth: CGFloat) -> BusyEarLayout {
+        let trim = BusyEarMetrics.heightTrimPixels / max(screen.backingScaleFactor, 1)
+        let y = notch.minY + trim
+        let h = max(1, notch.height - trim)
+        let tuck = BusyEarMetrics.innerPad
+        let flare = BusyEarMetrics.reverseRadius
+        let leftW = max(0, leftWidth) + tuck + flare
+        let rightW = max(0, rightWidth) + tuck + flare
+        // The flare hangs past the straight wall so the top can curve outward into the screen edge.
+        let left = NSRect(x: notch.minX - leftWidth - flare, y: y, width: leftW, height: h)
+        let right = NSRect(x: notch.maxX - tuck, y: y, width: rightW, height: h)
         return BusyEarLayout(leftEar: left, rightEar: right, panel: left.union(right))
-    }
-
-    func busyIsland() -> NSRect {
-        busyEarLayout().panel
     }
 
     func expandedFrame(cardHeight: CGFloat) -> NSRect {
