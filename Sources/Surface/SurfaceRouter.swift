@@ -49,6 +49,9 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
             self.workspace.reload(focus: false)
             self.refreshToolbarOnly()
             if self.mode == .collapsed {
+                if self.store.isAnyBusy {
+                    self.notch.chrome.updateBusyChrome(hint: self.store.busyEarHint)
+                }
                 self.refreshCollapsedPresence()
             }
         }
@@ -215,16 +218,19 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
                 releaseActivation()
             }
             if closing {
+                let busyLayout = busy ? geometry.busyEarLayout() : nil
                 notch.collapse(
-                    to: busy ? geometry.busyIsland() : geometry.hitTarget(),
+                    to: busyLayout?.panel ?? geometry.hitTarget(),
                     notch: geometry.notch,
                     busy: busy,
+                    busyLayout: busyLayout,
+                    hint: store.busyEarHint,
                     animated: true
                 )
                 notch.orderFront()
                 setPresenceWatch(false)
             } else if busy {
-                notch.showBusyIsland(at: geometry.busyIsland(), animated: true)
+                presentBusyIsland(animated: true)
                 notch.orderFront()
                 setPresenceWatch(false)
             } else {
@@ -258,7 +264,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         case .windowed:
             notch.setChromeInteractive(false, becomeKey: false)
             if busy {
-                notch.showBusyIsland(at: geometry.busyIsland(), animated: false)
+                presentBusyIsland(animated: false)
                 notch.orderFront()
             } else {
                 notch.hideAll(at: geometry.hitTarget())
@@ -276,7 +282,7 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         guard mode == .collapsed else { return }
         let busy = store.isAnyBusy
         if busy {
-            notch.showBusyIsland(at: geometry.busyIsland(), animated: true)
+            presentBusyIsland(animated: true)
             notch.orderFront()
             setPresenceWatch(false)
         } else {
@@ -285,6 +291,11 @@ final class SurfaceRouter: NSObject, NSWindowDelegate {
         }
         notch.panel.setAccessibilityElement(busy)
         notch.panel.setAccessibilityLabel(busy ? "TopNotch Terminal, job running" : nil)
+    }
+
+    private func presentBusyIsland(animated: Bool) {
+        let layout = geometry.busyEarLayout()
+        notch.showBusyIsland(layout: layout, hint: store.busyEarHint, animated: animated)
     }
 
     /// While nothing is running, the panel is offscreen. A tolerant timer

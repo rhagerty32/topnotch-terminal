@@ -11,12 +11,19 @@ enum ChromeMetrics {
     static let tabMinWidth: CGFloat = 88
     static let tabMaxWidth: CGFloat = 168
     static let bottomRadius: CGFloat = 30
-    static let busyExtra: CGFloat = 24
+    static let busyExtra: CGFloat = 28
+    static let busyOuterRadius: CGFloat = 8
     static let hitSlop: CGFloat = 4
     static let contentInset: CGFloat = 10
     static let shadowLeft: CGFloat = 56
     static let shadowRight: CGFloat = 56
     static let shadowBottom: CGFloat = 68
+}
+
+struct BusyEarLayout: Equatable {
+    var leftEar: NSRect
+    var rightEar: NSRect
+    var panel: NSRect
 }
 
 struct NotchGeometry: Equatable {
@@ -31,21 +38,25 @@ struct NotchGeometry: Equatable {
             .offsetBy(dx: 0, dy: -ChromeMetrics.hitSlop / 2)
     }
 
+    /// Screen-space union of widened menu-bar ears. The camera void between
+    /// ears stays transparent inside this frame — nothing is drawn there.
+    func busyEarLayout() -> BusyEarLayout {
+        let screenFrame = screen.frame
+        let extra = ChromeMetrics.busyExtra
+        let y = notch.minY
+        let h = notch.height
+
+        let naturalLeft = max(0, notch.minX - screenFrame.minX)
+        let naturalRight = max(0, screenFrame.maxX - notch.maxX)
+        let leftX = max(screenFrame.minX, notch.minX - naturalLeft - extra)
+        let left = NSRect(x: leftX, y: y, width: notch.minX - leftX, height: h)
+        let rightW = min(naturalRight + extra, screenFrame.maxX - notch.maxX)
+        let right = NSRect(x: notch.maxX, y: y, width: rightW, height: h)
+        return BusyEarLayout(leftEar: left, rightEar: right, panel: left.union(right))
+    }
+
     func busyIsland() -> NSRect {
-        let core = notch.insetBy(dx: -ChromeMetrics.busyExtra, dy: 0)
-            .offsetBy(dx: 0, dy: -4)
-            .union(NSRect(
-                x: notch.minX - ChromeMetrics.busyExtra,
-                y: notch.minY - 6,
-                width: notch.width + ChromeMetrics.busyExtra * 2,
-                height: notch.height + 6
-            ))
-        return NSRect(
-            x: core.minX - 16,
-            y: core.minY - 20,
-            width: core.width + 32,
-            height: core.height + 20
-        )
+        busyEarLayout().panel
     }
 
     func expandedFrame() -> NSRect {

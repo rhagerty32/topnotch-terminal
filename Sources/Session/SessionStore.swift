@@ -18,6 +18,12 @@ final class SessionStore {
         sessions.contains(where: \.isBusy)
     }
 
+    var busyEarHint: String? {
+        guard let session = sessions.first(where: \.isBusy) ?? selected, session.isBusy else { return nil }
+        let glyph = session.busyEarGlyph
+        return glyph.isEmpty ? nil : glyph
+    }
+
     init() {
         addTab()
         NotificationCenter.default.addObserver(

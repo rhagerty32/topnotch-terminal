@@ -32,6 +32,132 @@ final class NotchPanel: NSPanel {
 }
 
 @MainActor
+final class BusyEarSlabView: NSView {
+    enum Side {
+        case left
+        case right
+    }
+
+    let side: Side
+    private let bloom = NSView(frame: .zero)
+    private let shadowCaster = NSView(frame: .zero)
+    private let slab = NSView(frame: .zero)
+    private let statusDot = NSView(frame: .zero)
+    private let hintLabel = NSTextField(labelWithString: "")
+
+    init(side: Side) {
+        self.side = side
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+
+        for host in [bloom, shadowCaster] {
+            host.wantsLayer = true
+            host.layer?.backgroundColor = NSColor.black.cgColor
+            host.layer?.cornerCurve = .continuous
+            host.layer?.masksToBounds = false
+            addSubview(host)
+        }
+
+        slab.wantsLayer = true
+        slab.layer?.backgroundColor = NSColor.black.cgColor
+        slab.layer?.cornerCurve = .continuous
+        slab.layer?.masksToBounds = true
+        slab.layer?.borderWidth = 0.8
+        slab.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        addSubview(slab)
+
+        statusDot.wantsLayer = true
+        statusDot.isHidden = side != .left
+        statusDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        statusDot.layer?.cornerRadius = 3
+        addSubview(statusDot)
+
+        hintLabel.isHidden = side != .right
+        hintLabel.isBordered = false
+        hintLabel.isEditable = false
+        hintLabel.drawsBackground = false
+        hintLabel.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+        hintLabel.textColor = NSColor(white: 0.82, alpha: 1)
+        hintLabel.alignment = .center
+        addSubview(hintLabel)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func syncLayout() {
+        let b = bounds
+        bloom.frame = b
+        shadowCaster.frame = b
+        slab.frame = b
+        applyShape()
+
+        if side == .left {
+            let d: CGFloat = 6
+            statusDot.frame = NSRect(x: b.width * 0.38 - d / 2, y: b.midY - d / 2, width: d, height: d)
+        } else {
+            hintLabel.frame = NSRect(x: b.width * 0.1, y: b.midY - 8, width: b.width * 0.8, height: 16)
+        }
+
+        applyShadow()
+    }
+
+    func setHint(_ text: String?) {
+        guard side == .right else { return }
+        let value = text ?? ""
+        hintLabel.stringValue = value
+        hintLabel.isHidden = value.isEmpty
+    }
+
+    func setPulsing(_ enabled: Bool) {
+        guard side == .left else { return }
+        statusDot.layer?.removeAnimation(forKey: "busyPulse")
+        guard enabled, !AppSettings.shared.reduceMotion else {
+            statusDot.layer?.opacity = 1
+            return
+        }
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = 1
+        anim.toValue = 0.35
+        anim.duration = 1.2
+        anim.autoreverses = true
+        anim.repeatCount = .infinity
+        anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        statusDot.layer?.add(anim, forKey: "busyPulse")
+    }
+
+    private func applyShape() {
+        let radius = ChromeMetrics.busyOuterRadius
+        let corners: CACornerMask = side == .left ? [.layerMinXMaxYCorner] : [.layerMaxXMaxYCorner]
+        for view in [slab, shadowCaster, bloom] {
+            view.layer?.cornerRadius = radius
+            view.layer?.maskedCorners = corners
+        }
+    }
+
+    private func applyShadow() {
+        let radius = ChromeMetrics.busyOuterRadius
+        let bounds = slab.bounds
+        for (host, opacity, blur, offset) in [
+            (bloom, Float(0.14), CGFloat(14), CGSize(width: 0, height: -3)),
+            (shadowCaster, Float(0.26), CGFloat(7), CGSize(width: 0, height: -2)),
+        ] as [(NSView, Float, CGFloat, CGSize)] {
+            guard let layer = host.layer else { continue }
+            layer.shadowColor = NSColor.black.cgColor
+            layer.shadowOpacity = opacity
+            layer.shadowRadius = blur
+            layer.shadowOffset = offset
+            layer.shadowPath = CGPath(
+                roundedRect: bounds,
+                cornerWidth: radius,
+                cornerHeight: radius,
+                transform: nil
+            )
+        }
+    }
+}
+
+@MainActor
 final class NotchChromeView: NSView {
     let toolbar = OverlayToolbar()
     let workspaceHolder = NSView(frame: .zero)
@@ -40,6 +166,9 @@ final class NotchChromeView: NSView {
     private let shadowCaster = NSView(frame: .zero)
     private let card = NSView(frame: .zero)
     private let hairline = NSView(frame: .zero)
+    private let busyLeftEar = BusyEarSlabView(side: .left)
+    private let busyRightEar = BusyEarSlabView(side: .right)
+    private var busyEarsScreen: (left: NSRect, right: NSRect)?
 
     var showsChrome = false {
         didSet { applyVisibility() }
@@ -54,7 +183,11 @@ final class NotchChromeView: NSView {
 
     var cardFrame: NSRect { card.frame }
     var restingCardFrame: NSRect { currentCardFrame() }
-    var hoverHost: NSView { (showsChrome || showsBusyIsland) ? card : self }
+    var hoverHost: NSView {
+        if showsChrome { return card }
+        if showsBusyIsland { return self }
+        return self
+    }
 
     override var isFlipped: Bool { false }
 
@@ -86,9 +219,11 @@ final class NotchChromeView: NSView {
         card.layer?.borderWidth = 0.8
         card.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
 
-        for view in [bloom, shadowCaster, card] {
+        for view in [bloom, shadowCaster, card, busyLeftEar, busyRightEar] {
             addSubview(view)
         }
+        busyLeftEar.isHidden = true
+        busyRightEar.isHidden = true
 
         hairline.wantsLayer = true
         hairline.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.10).cgColor
@@ -141,10 +276,21 @@ final class NotchChromeView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        if showsChrome || showsBusyIsland {
+        if showsChrome {
             guard card.frame.contains(point) else { return nil }
+            return super.hitTest(point) ?? card
         }
-        return super.hitTest(point) ?? (showsChrome || showsBusyIsland ? card : self)
+        if showsBusyIsland {
+            guard bounds.contains(point) else { return nil }
+            if busyLeftEar.frame.contains(point), let hit = busyLeftEar.hitTest(convert(point, to: busyLeftEar)) {
+                return hit
+            }
+            if busyRightEar.frame.contains(point), let hit = busyRightEar.hitTest(convert(point, to: busyRightEar)) {
+                return hit
+            }
+            return self
+        }
+        return super.hitTest(point)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -165,10 +311,22 @@ final class NotchChromeView: NSView {
 
     override func layout() {
         super.layout()
-        if !drivingCardFrame {
+        if showsBusyIsland {
+            layoutBusyEars()
+        } else if !drivingCardFrame {
             applyCardFrame(currentCardFrame())
         }
         layoutInterior()
+    }
+
+    func setBusyEarLayout(_ layout: BusyEarLayout) {
+        busyEarsScreen = (layout.leftEar, layout.rightEar)
+        needsLayout = true
+    }
+
+    func updateBusyChrome(hint: String?) {
+        busyRightEar.setHint(hint)
+        busyLeftEar.setPulsing(showsBusyIsland)
     }
 
     func prepareDriven() {
@@ -263,14 +421,28 @@ final class NotchChromeView: NSView {
             )
         }
         if showsBusyIsland {
-            return NSRect(
-                x: 16,
-                y: 18,
-                width: max(0, bounds.width - 32),
-                height: max(0, bounds.height - 18)
-            )
+            return .zero
         }
         return bounds
+    }
+
+    private func layoutBusyEars() {
+        guard let ears = busyEarsScreen, let window else { return }
+        let panel = window.frame
+        busyLeftEar.frame = NSRect(
+            x: ears.left.minX - panel.minX,
+            y: ears.left.minY - panel.minY,
+            width: ears.left.width,
+            height: ears.left.height
+        )
+        busyRightEar.frame = NSRect(
+            x: ears.right.minX - panel.minX,
+            y: ears.right.minY - panel.minY,
+            width: ears.right.width,
+            height: ears.right.height
+        )
+        busyLeftEar.syncLayout()
+        busyRightEar.syncLayout()
     }
 
     private func applyShape() {
@@ -371,10 +543,18 @@ final class NotchChromeView: NSView {
     }
 
     private func applyVisibility() {
-        let visible = showsChrome || showsBusyIsland
-        card.isHidden = !visible
-        shadowCaster.isHidden = !visible
-        bloom.isHidden = !visible
+        let expanded = showsChrome
+        let busy = showsBusyIsland
+        card.isHidden = !expanded
+        shadowCaster.isHidden = !expanded
+        bloom.isHidden = !expanded
+        busyLeftEar.isHidden = !busy
+        busyRightEar.isHidden = !busy
+        if busy {
+            busyLeftEar.setPulsing(true)
+        } else {
+            busyLeftEar.setPulsing(false)
+        }
         toolbar.isHidden = !showsChrome
         hairline.isHidden = !showsChrome
         workspaceHolder.isHidden = !showsChrome
@@ -495,7 +675,14 @@ final class NotchPanelController: NSObject {
         installTracking()
     }
 
-    func collapse(to frame: NSRect, notch: NSRect, busy: Bool, animated: Bool) {
+    func collapse(
+        to frame: NSRect,
+        notch: NSRect,
+        busy: Bool,
+        busyLayout: BusyEarLayout?,
+        hint: String?,
+        animated: Bool
+    ) {
         motionGeneration += 1
         let generation = motionGeneration
         let dest = chrome.restingCardFrame
@@ -505,6 +692,10 @@ final class NotchPanelController: NSObject {
             guard let self, self.motionGeneration == generation else { return }
             self.chrome.resetMotion()
             self.chrome.showsChrome = false
+            if busy, let busyLayout {
+                self.chrome.setBusyEarLayout(busyLayout)
+                self.chrome.updateBusyChrome(hint: hint)
+            }
             self.chrome.showsBusyIsland = busy
             self.panel.setFrame(frame, display: true)
             self.chrome.layoutSubtreeIfNeeded()
@@ -524,16 +715,20 @@ final class NotchPanelController: NSObject {
         return NSRect(x: dest.midX - w / 2, y: dest.maxY - h, width: w, height: h)
     }
 
-    func showBusyIsland(at frame: NSRect, animated: Bool) {
+    func showBusyIsland(layout: BusyEarLayout, hint: String?, animated: Bool) {
         chrome.resetMotion()
         chrome.showsChrome = false
+        chrome.setBusyEarLayout(layout)
+        chrome.updateBusyChrome(hint: hint)
         chrome.showsBusyIsland = true
         Motion.run(animated: animated, expanding: true, duration: 0.42) {
-            self.panel.animator().setFrame(frame, display: true)
+            self.panel.animator().setFrame(layout.panel, display: true)
         } completion: { [weak self] in
+            self?.chrome.layoutSubtreeIfNeeded()
             self?.installTracking()
         }
-        chrome.needsLayout = true
+        panel.setFrame(layout.panel, display: true)
+        chrome.layoutSubtreeIfNeeded()
         installTracking()
     }
 

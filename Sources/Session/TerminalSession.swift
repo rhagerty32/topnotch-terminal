@@ -161,6 +161,14 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
 
     var label: String { tabTitle }
 
+    /// Single-character hint for the busy right ear (command or tab title).
+    var busyEarGlyph: String {
+        let source = lastCommand ?? tabTitle
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ch = trimmed.first(where: { $0.isLetter || $0.isNumber }) else { return "" }
+        return String(ch).lowercased()
+    }
+
     private static func isForegroundBusy(fd: Int32, shellPid: pid_t) -> Bool {
         guard fd >= 0, shellPid > 0 else { return false }
         var pgid = tcgetpgrp(fd)
